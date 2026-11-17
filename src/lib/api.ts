@@ -1,3 +1,5 @@
+import { failoverFetch } from './backend-failover'
+
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://ommex-backend.onrender.com/academia/api'
 
 type ApiOptions = {
@@ -244,7 +246,8 @@ type ApiErrorPayload = { message?: string }
 
 export async function apiRequest<T>(path: string, options: ApiOptions = {}) {
   let response: Response
-  const doFetch = () => fetch(`${API_BASE_URL}${path}`, {
+  // failoverFetch: Render principal; si no responde, el alternativo.
+  const doFetch = () => failoverFetch(`${API_BASE_URL}${path}`, {
     method: options.method ?? 'GET',
     headers: {
       'Content-Type': 'application/json',

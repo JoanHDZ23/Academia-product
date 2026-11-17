@@ -13,6 +13,7 @@
  * una API/BD sin cambiar los consumidores.
  */
 import { useState as reactUseState, useEffect as reactUseEffect } from 'react'
+import { failoverFetch } from './backend-failover'
 
 export type MfeType = 'iframe' | 'webcomponent'
 
@@ -295,7 +296,7 @@ export async function loadMfesFromServer(authToken: string): Promise<void> {
 export async function fetchMfeSchema(apiUrl: string): Promise<MfeConfigField[] | null> {
   try {
     const base = apiUrl.replace(/\/$/, '')
-    const res = await fetch(`${base}/mfe/config-schema`, { headers: { Accept: 'application/json' } })
+    const res = await failoverFetch(`${base}/mfe/config-schema`, { headers: { Accept: 'application/json' } })
     if (!res.ok) return null
     const data = (await res.json()) as { fields?: MfeConfigField[] }
     return Array.isArray(data.fields) ? data.fields : null
@@ -311,7 +312,7 @@ export async function fetchMfeSchema(apiUrl: string): Promise<MfeConfigField[] |
 export async function fetchMfeConfig(apiUrl: string, companyId: string): Promise<MfeConfigValues | null> {
   try {
     const base = apiUrl.replace(/\/$/, '')
-    const res = await fetch(`${base}/mfe/config-state?companyId=${encodeURIComponent(companyId)}`, {
+    const res = await failoverFetch(`${base}/mfe/config-state?companyId=${encodeURIComponent(companyId)}`, {
       headers: { Accept: 'application/json' },
     })
     if (!res.ok) return null
@@ -345,14 +346,14 @@ export async function syncMfeConfigToBackend(mfe: MfeEntry, companyId: string, v
 
     // Si es trazabilidad, usamos su endpoint específico de features.
     if (mfe.id === 'builtin-trazabilidad' || mfe.featureKey === 'trazabilidad') {
-      await fetch(`${base}/settings/features`, {
+      await failoverFetch(`${base}/settings/features`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({ ...values, companyId, source: 'root' }),
       })
     } else {
       // Otros MFEs: intentamos un endpoint estándar /mfe/config-state.
-      await fetch(`${base}/mfe/config-state`, {
+      await failoverFetch(`${base}/mfe/config-state`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({ companyId, values, source: 'root' }),
