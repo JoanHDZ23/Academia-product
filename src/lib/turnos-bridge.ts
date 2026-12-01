@@ -7,18 +7,13 @@
  * sesión del usuario REAL de turnos con su rol.
  */
 
-/** Orígenes de turnos que pueden entregar la sesión. */
-const ALLOWED_PARENT = [
-  /^https:\/\/asignacion-register(-[a-z0-9-]+)?\.vercel\.app$/,
-  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
-]
-
-export function isAllowedParentOrigin(origin: string, extra: string[] = []): boolean {
-  if (extra.includes(origin)) return true
-  return ALLOWED_PARENT.some((rx) => rx.test(origin))
-}
-
-const EXTRA = String(import.meta.env?.VITE_TURNOS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+/**
+ * El token se acepta venga del origen que venga mientras llegue de la ventana
+ * PADRE: el servidor lo verifica (firma de turnos) antes de abrir la sesión, así
+ * que un sitio ajeno solo podría entrar con su propia sesión válida de turnos.
+ * Antes se exigía un dominio fijo de turnos y, con otro dominio (o una versión
+ * vieja de turnos en caché), Horarios quedaba en "No se recibió la sesión".
+ */
 
 /** Pide el token de turnos a la ventana padre (null si no responde a tiempo). */
 export function requestTurnosToken(timeoutMs = 8000): Promise<string | null> {
@@ -34,7 +29,7 @@ export function requestTurnosToken(timeoutMs = 8000): Promise<string | null> {
       resolve(v)
     }
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== window.parent || !isAllowedParentOrigin(e.origin, EXTRA)) return
+      if (e.source !== window.parent) return
       const d = e.data as { type?: string; token?: unknown } | null
       if (d?.type === 'horarios:token') finish(typeof d.token === 'string' && d.token ? d.token : null)
     }

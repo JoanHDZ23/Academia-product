@@ -14,9 +14,25 @@ let _companyName = ''
 let _embed = false
 let _initialized = false
 
+/** true si la página está dentro de un iframe (p. ej. el de turnos). */
+function inFrame(): boolean {
+  try { return window.self !== window.top } catch { return true } // acceso bloqueado = está en un iframe de otro origen
+}
+
 function init() {
   if (_initialized) return
   _initialized = true
+
+  // Abierto directo (pestaña normal), aunque el enlace traiga `embed=1` o
+  // datos viejos de turnos: es el ingreso normal con documento y PIN. Antes
+  // eso dejaba la pantalla en "No se recibió la sesión de turnos".
+  if (!inFrame()) {
+    try {
+      for (const k of ['companyId', 'user', 'role', 'companyName', '']) sessionStorage.removeItem(`ommex_academia_embed${k ? `_${k}` : ''}`)
+    } catch { /* sin storage */ }
+    _embed = false
+    return
+  }
 
   const params = new URLSearchParams(window.location.search)
   _companyId = params.get('companyId') ?? ''

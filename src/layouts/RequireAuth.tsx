@@ -36,7 +36,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const turnosToken = await requestTurnosToken()
-        if (!turnosToken) throw new Error('No se recibió la sesión de turnos. Recarga la página de turnos.')
+        if (!turnosToken) throw new Error('No se recibió la sesión de turnos. Recarga turnos (Ctrl + Shift + R) para cargar su última versión y vuelve a abrir Horarios.')
         const res = await apiRequest<EmbedLoginResponse>('/auth/embed', { method: 'POST', body: { turnosToken } })
         clearCurrentUser()
         setCurrentToken(res.token)
@@ -63,9 +63,18 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     if (embedState === 'done') return children
     return (
       <div className="hz-center">
-        {embedState === 'error'
-          ? <p className="hz-alert hz-alert--error" style={{ maxWidth: 360 }}>{embedError}</p>
-          : <p>Abriendo Horarios…</p>}
+        {embedState === 'error' ? (
+          <div style={{ maxWidth: 380 }}>
+            <p className="hz-alert hz-alert--error">{embedError}</p>
+            <button type="button" className="hz-btn hz-btn--primary" onClick={() => { setEmbedError(null); setEmbedState('idle') }}>
+              Reintentar
+            </button>
+            <p style={{ fontSize: '0.8rem', marginTop: '0.75rem' }}>
+              O ingresa con tu documento y PIN:{' '}
+              <a className="hz-link" href={`${window.location.origin}/login`} target="_blank" rel="noreferrer">abrir Horarios</a>
+            </p>
+          </div>
+        ) : <p>Abriendo Horarios…</p>}
       </div>
     )
   }
