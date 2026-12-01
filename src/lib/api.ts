@@ -39,6 +39,8 @@ export type EmbedLoginResponse = LoginResponse & {
 
 export type CompanyResponse = {
   id: string
+  /** Empresa de turnos vinculada (los docentes salen de turnos). */
+  externalId?: string
   nombre: string
   nit: string
   correo: string
@@ -80,6 +82,10 @@ export type AcademicPerson = {
   docente?: { codigo?: string; titulo?: string; especialidad?: string }
   estudiante?: { codigo?: string; cursoId?: string; fechaIngreso?: string }
   createdAt: string
+  /** Empleado que viene de turnos (sus datos se editan allá). */
+  fromTurnos?: boolean
+  /** Ya creó su PIN de ingreso. */
+  hasPin?: boolean
 }
 
 export type SubjectResponse = {
@@ -242,7 +248,25 @@ export type DashboardSummaryResponse = {
   porcentajeAsistencia: number
 }
 
-type ApiErrorPayload = { message?: string }
+type ApiErrorPayload = { message?: string; code?: string }
+
+/** Error del servidor con su código HTTP y, si lo trae, un `code` (p. ej. TOO_MANY_ATTEMPTS). */
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+/** Respuesta de /auth/login: la sesión, o el paso que falta (PIN). */
+export type LoginStepResponse =
+  | (LoginResponse & { step?: undefined })
+  | { step: 'pin' }
+  | { step: 'create-pin'; nombre?: string }
 
 export async function apiRequest<T>(path: string, options: ApiOptions = {}) {
   let response: Response
@@ -271,14 +295,17 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}) {
 
   if (!response.ok) {
     let message = 'No fue posible completar la solicitud.'
+    let code: string | undefined
     try {
       const errorPayload = (await response.json()) as ApiErrorPayload
       if (errorPayload.message) message = errorPayload.message
+      code = errorPayload.code
     } catch {
       message = response.statusText || message
     }
-    if (response.status === 401) dispatchSessionExpired()
-    throw new Error(message)
+    // En el ingreso un 401 es "documento o PIN incorrecto", no una sesión vencida.
+    if (response.status === 401 && options.token) dispatchSessionExpired()
+    throw new ApiError(message, response.status, code)
   }
 
   if (response.status === 204) return null as T

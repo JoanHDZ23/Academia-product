@@ -1,14 +1,15 @@
 import { Outlet } from 'react-router-dom'
 
 /**
- * Layout mínimo para el modo embebido (dentro de turnos): sin sidebar ni
- * top-bar propios, porque el chrome lo pone la app anfitriona. Solo renderiza
- * el contenido a pantalla completa.
+ * Dentro de turnos: sin encabezado propio (lo pone turnos), con el mismo fondo
+ * claro y ancho de contenido que el resto de Horarios.
  */
 export function EmbedLayout() {
   return (
-    <div className="embed-shell">
-      <Outlet />
+    <div className="hz-app">
+      <main className="hz-main" style={{ paddingBottom: '1.5rem' }}>
+        <Outlet />
+      </main>
     </div>
   )
 }

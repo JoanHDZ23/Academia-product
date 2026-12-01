@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './horarios.css'
 import App from './App.tsx'
 // Captura el contexto embebido (companyId/user/role/companyName) desde la URL
 // ANTES de que el router modifique la ubicación.

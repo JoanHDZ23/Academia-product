@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
 import { apiRequest, type EmbedLoginResponse } from '../lib/api'
 import { clearCurrentUser, getCurrentToken, getCurrentUser, isOfflineSessionValid, setCurrentToken, setCurrentUser } from '../lib/auth-storage'
-import { getEmbedCompanyId, getEmbedCompanyName, getEmbedRole, getEmbedUser, isEmbedded } from '../lib/embed-context'
+import { isEmbedded } from '../lib/embed-context'
+import { requestTurnosToken } from '../lib/turnos-bridge'
 
 function getTokenExpiry(token: string): number | null {
   try {
@@ -22,27 +23,22 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const embedded = isEmbedded()
   const now = useMemo(() => Date.now() / 1000, [])
 
-  // Estado del auto-ingreso embebido (sin pantalla de login).
   const [embedState, setEmbedState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [embedError, setEmbedError] = useState<string | null>(null)
 
   const hasSession = Boolean(user && token)
 
-  // Modo embebido sin sesión: abre sesión automáticamente con el contexto
-  // recibido desde turnos y renderiza el home directamente (sin pasar por login).
+  // Dentro de turnos: SIEMPRE se abre la sesión del usuario de turnos actual
+  // (puede haber cambiado de usuario o de rol desde la última vez).
   useEffect(() => {
-    if (!embedded || hasSession || embedState !== 'idle') return
+    if (!embedded || embedState !== 'idle') return
     setEmbedState('loading')
-    void apiRequest<EmbedLoginResponse>('/auth/embed', {
-      method: 'POST',
-      body: {
-        companyId: getEmbedCompanyId(),
-        companyName: getEmbedCompanyName(),
-        user: getEmbedUser(),
-        role: getEmbedRole(),
-      },
-    })
-      .then((res) => {
+    void (async () => {
+      try {
+        const turnosToken = await requestTurnosToken()
+        if (!turnosToken) throw new Error('No se recibió la sesión de turnos. Recarga la página de turnos.')
+        const res = await apiRequest<EmbedLoginResponse>('/auth/embed', { method: 'POST', body: { turnosToken } })
+        clearCurrentUser()
         setCurrentToken(res.token)
         setCurrentUser({
           id: res.user.id,
@@ -55,26 +51,26 @@ export function RequireAuth({ children }: { children: ReactNode }) {
           permissionLevels: res.user.permissionLevels,
         })
         setEmbedState('done')
-      })
-      .catch((err) => {
-        setEmbedError(err instanceof Error ? err.message : 'No fue posible abrir Academia.')
+      } catch (err) {
+        setEmbedError(err instanceof Error ? err.message : 'No fue posible abrir Horarios.')
         setEmbedState('error')
-      })
-  }, [embedded, hasSession, embedState])
+      }
+    })()
+  }, [embedded, embedState])
 
-  // ── Modo embebido ────────────────────────────────────────────────────────
+  // ── Dentro de turnos ─────────────────────────────────────────────────────
   if (embedded) {
-    if (hasSession || embedState === 'done') return children
+    if (embedState === 'done') return children
     return (
-      <div className="auth-page" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '2rem', textAlign: 'center' }}>
+      <div className="hz-center">
         {embedState === 'error'
-          ? <p className="turn-table__error">{embedError}</p>
-          : <p style={{ color: 'var(--klock-text-3, #64748b)' }}>Abriendo Academia…</p>}
+          ? <p className="hz-alert hz-alert--error" style={{ maxWidth: 360 }}>{embedError}</p>
+          : <p>Abriendo Horarios…</p>}
       </div>
     )
   }
 
-  // ── Modo normal ──────────────────────────────────────────────────────────
+  // ── Enlace directo ───────────────────────────────────────────────────────
   if (!hasSession) {
     return <Navigate to="/login" replace />
   }

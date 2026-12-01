@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../components'
-import { apiRequest, type AcademicGroupResponse, type AcademicGroupTeacher, type AcademicNotification, type AcademicPerson, type ClassSessionResponse, type DiaSemana, type HorarioFranja, type LocationResponse, type SessionDetailResponse, type SubjectResponse } from '../lib/api'
+import { apiRequest, type CompanyResponse, type AcademicGroupResponse, type AcademicGroupTeacher, type AcademicNotification, type AcademicPerson, type ClassSessionResponse, type DiaSemana, type HorarioFranja, type LocationResponse, type SessionDetailResponse, type SubjectResponse } from '../lib/api'
 import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
 
 // ── Constantes ────────────────────────────────────────────────────────────────
@@ -27,6 +28,13 @@ type Feedback = { kind: 'success' | 'error'; message: string } | null
 
 // ── Componente principal ──────────────────────────────────────────────────────
 export default function AcademicPage() {
+  const user = getCurrentUser()
+  // Los alumnos solo ven su inicio (sus clases y su asistencia).
+  if (user?.role === 'estudiante') return <Navigate to="/dashboard" replace />
+  return <AcademicManagement />
+}
+
+function AcademicManagement() {
   const token = getCurrentToken() ?? ''
   const user = getCurrentUser()
   const isAdmin = user?.role === 'admin'
@@ -101,7 +109,7 @@ export default function AcademicPage() {
     <div className="academic">
       <header className="academic__header">
         <div>
-          <h1>Gestión académica</h1>
+          <h1>Gestión de horarios</h1>
           <p>{isDocente ? 'Gestiona tus clases, confirma asistencia e invita a tus alumnos.' : 'Registra docentes y alumnos, crea asignaturas, grupos de salón y horarios de clase.'}</p>
         </div>
         <div className="academic__notif">
@@ -189,6 +197,26 @@ function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify }: {
   const [modalRole, setModalRole] = useState<'docente' | 'estudiante' | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AcademicPerson | null>(null)
   const [busy, setBusy] = useState(false)
+  // Institución vinculada a turnos: los docentes son los empleados de turnos.
+  const [linkedToTurnos, setLinkedToTurnos] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void apiRequest<CompanyResponse>('/companies/me', { token })
+      .then((c) => { if (alive) setLinkedToTurnos(Boolean(c.externalId)) })
+      .catch(() => { /* sin dato: se comporta como antes */ })
+    return () => { alive = false }
+  }, [token])
+
+  const resetPin = async (p: AcademicPerson) => {
+    if (!window.confirm(`¿Reiniciar el PIN de ${p.nombreCompleto}? Al ingresar creará uno nuevo.`)) return
+    try {
+      const r = await apiRequest<{ message: string }>(`/academic/people/${p.id}/reset-pin`, { method: 'POST', token })
+      notify('success', r.message)
+      await reload()
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'No se pudo reiniciar el PIN.')
+    }
+  }
 
   const personFields = (role: 'docente' | 'estudiante'): CustomFormField[] => [
     { name: 'nombreCompleto', label: 'Nombre completo', required: true, fullWidth: true, placeholder: 'Nombre y apellidos' },
@@ -253,12 +281,15 @@ function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify }: {
     <div className="academic-grid-2">
       <PeopleColumn
         title="Docentes" icon="🧑‍🏫" people={docentes} isAdmin={isAdmin}
-        onAdd={() => setModalRole('docente')} onDelete={setDeleteTarget}
+        canAdd={!linkedToTurnos}
+        note={linkedToTurnos ? 'Los docentes son los empleados de turnos: créalos o desactívalos en turnos y se actualizan aquí.' : undefined}
+        onAdd={() => setModalRole('docente')} onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
         subtitle={(p) => p.docente?.especialidad || 'Sin especialidad'}
       />
       <PeopleColumn
-        title="Alumnos" icon="🎓" people={estudiantes} isAdmin={isAdmin}
-        onAdd={() => setModalRole('estudiante')} onDelete={setDeleteTarget}
+        title="Alumnos" icon="🎓" people={estudiantes} isAdmin={isAdmin} canAdd
+        note="Los alumnos solo existen en Horarios. Ingresan por el enlace del proyecto con su documento y un PIN que crean la primera vez."
+        onAdd={() => setModalRole('estudiante')} onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
         subtitle={(p) => p.estudiante?.codigo ? `Código: ${p.estudiante.codigo}` : p.numeroDocumento}
       />
 
@@ -287,16 +318,18 @@ function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify }: {
   )
 }
 
-function PeopleColumn({ title, icon, people, isAdmin, onAdd, onDelete, subtitle }: {
-  title: string; icon: string; people: AcademicPerson[]; isAdmin: boolean
-  onAdd: () => void; onDelete: (p: AcademicPerson) => void; subtitle: (p: AcademicPerson) => string
+function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onDelete, onResetPin, subtitle }: {
+  title: string; icon: string; people: AcademicPerson[]; isAdmin: boolean; canAdd: boolean; note?: string
+  onAdd: () => void; onDelete: (p: AcademicPerson) => void; onResetPin: (p: AcademicPerson) => void
+  subtitle: (p: AcademicPerson) => string
 }) {
   return (
     <section className="academic-card">
       <div className="academic-card__head">
         <h3>{icon} {title} <span className="academic-count">{people.length}</span></h3>
-        {isAdmin && <Button size="sm" variant="primary" onClick={onAdd}>+ Agregar</Button>}
+        {isAdmin && canAdd && <Button size="sm" variant="primary" onClick={onAdd}>+ Agregar</Button>}
       </div>
+      {note && <p className="hz-note">{note}</p>}
       {people.length === 0 ? (
         <p className="academic-empty">Aún no hay {title.toLowerCase()}.</p>
       ) : (
@@ -304,11 +337,22 @@ function PeopleColumn({ title, icon, people, isAdmin, onAdd, onDelete, subtitle 
           {people.map((p) => (
             <li key={p.id} className="academic-list__item">
               <div className="academic-list__info">
-                <strong>{p.nombreCompleto}</strong>
-                <small>{subtitle(p)} · {p.correo}</small>
+                <strong>
+                  {p.nombreCompleto}
+                  {p.fromTurnos && <span className="hz-badge hz-badge--blue">Turnos</span>}
+                  {p.hasPin === false && <span className="hz-badge hz-badge--amber" title="Aún no ha ingresado ni creado su PIN">Sin PIN</span>}
+                </strong>
+                <small>{subtitle(p)}{p.correo && !p.correo.endsWith('@klock.local') ? ` · ${p.correo}` : ''}</small>
               </div>
               {isAdmin && (
-                <button className="academic-icon-btn" title="Eliminar" onClick={() => onDelete(p)} style={{ color: '#dc2626' }}>🗑</button>
+                <div style={{ display: 'flex', gap: '.25rem', flexShrink: 0 }}>
+                  {p.hasPin && (
+                    <button className="academic-icon-btn" title="Reiniciar PIN" aria-label={`Reiniciar PIN de ${p.nombreCompleto}`} onClick={() => onResetPin(p)}>🔑</button>
+                  )}
+                  {!p.fromTurnos && (
+                    <button className="academic-icon-btn" title="Eliminar" aria-label={`Eliminar a ${p.nombreCompleto}`} onClick={() => onDelete(p)} style={{ color: '#dc2626' }}>🗑</button>
+                  )}
+                </div>
               )}
             </li>
           ))}

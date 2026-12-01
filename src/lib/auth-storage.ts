@@ -17,6 +17,12 @@ export type AuthSessionUser = {
 const CURRENT_USER_KEY = 'ommex_academia_current_user'
 const CURRENT_TOKEN_KEY = 'ommex_academia_current_token'
 const OFFLINE_SESSION_KEY = 'ommex_academia_offline_session_expiry'
+/**
+ * Versión de la sesión. Las sesiones anteriores (ingreso solo con documento o
+ * el "administrador puente" de turnos) no tienen esta marca y se descartan.
+ */
+const SESSION_VERSION_KEY = 'ommex_horarios_session_v'
+const SESSION_VERSION = '2'
 const OFFLINE_SESSION_DAYS = 30
 
 function canUseStorage() {
@@ -31,6 +37,7 @@ export function setCurrentUser(user: AuthSessionUser) {
 export function setCurrentToken(token: string) {
   if (!canUseStorage()) return
   window.localStorage.setItem(CURRENT_TOKEN_KEY, token)
+  window.localStorage.setItem(SESSION_VERSION_KEY, SESSION_VERSION)
   const expiry = Date.now() + OFFLINE_SESSION_DAYS * 24 * 60 * 60 * 1000
   window.localStorage.setItem(OFFLINE_SESSION_KEY, String(expiry))
 }
@@ -61,6 +68,11 @@ export function getCurrentUser(): AuthSessionUser | null {
 
 export function getCurrentToken() {
   if (!canUseStorage()) return null
+  // Sesión de una versión anterior (sin PIN / administrador puente): no vale.
+  if (window.localStorage.getItem(SESSION_VERSION_KEY) !== SESSION_VERSION) {
+    if (window.localStorage.getItem(CURRENT_TOKEN_KEY)) clearCurrentUser()
+    return null
+  }
   return window.localStorage.getItem(CURRENT_TOKEN_KEY)
 }
 
@@ -69,4 +81,5 @@ export function clearCurrentUser() {
   window.localStorage.removeItem(CURRENT_USER_KEY)
   window.localStorage.removeItem(CURRENT_TOKEN_KEY)
   window.localStorage.removeItem(OFFLINE_SESSION_KEY)
+  window.localStorage.removeItem(SESSION_VERSION_KEY)
 }
