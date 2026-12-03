@@ -130,9 +130,6 @@ export default function LoginPage() {
       <p className="hz-auth__foot">
         ¿Eres alumno y tienes un enlace de invitación? Ábrelo para registrarte.
       </p>
-      <p className="hz-auth__foot" style={{ marginTop: '0.35rem' }}>
-        <button type="button" className="hz-link" onClick={() => navigate('/registro-institucion')}>Registrar institución</button>
-      </p>
     </>
   )
 }

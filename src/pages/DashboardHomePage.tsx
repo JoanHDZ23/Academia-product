@@ -27,7 +27,7 @@ export default function DashboardHomePage() {
   const stats = summary
     ? [
         { label: 'Clases hoy', value: summary.sesionesHoy, meta: 'Programadas' },
-        { label: '% Asistencia', value: `${summary.porcentajeAsistencia}%`, meta: 'Últimas 2 semanas' },
+        { label: '% Asistencia', value: summary.porcentajeAsistencia === null ? '—' : `${summary.porcentajeAsistencia}%`, meta: summary.porcentajeAsistencia === null ? 'Sin registros aún' : 'Últimas 2 semanas' },
         { label: 'Alumnos', value: summary.totalEstudiantes, meta: 'Activos' },
         { label: 'Alertas', value: summary.alertasPendientes, meta: 'Sin leer' },
       ]

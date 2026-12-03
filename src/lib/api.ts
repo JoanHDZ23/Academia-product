@@ -245,7 +245,8 @@ export type DashboardSummaryResponse = {
   totalAsignaturas: number
   sesionesHoy: number
   alertasPendientes: number
-  porcentajeAsistencia: number
+  /** null = aún no hay registros de asistencia en las últimas 2 semanas. */
+  porcentajeAsistencia: number | null
 }
 
 type ApiErrorPayload = { message?: string; code?: string }
