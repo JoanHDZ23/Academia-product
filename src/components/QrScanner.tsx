@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { CameraOff, CircleAlert, CircleCheck, Flashlight, Keyboard, X } from 'lucide-react'
 import { Button } from './Button'
 
 /**
@@ -25,6 +26,8 @@ export function QrScanner({ onResult, onClose, busy = false, message, messageKin
   const onResultRef = useRef(onResult)
   const lastRef = useRef<{ text: string; at: number } | null>(null)
   const [camError, setCamError] = useState<string | null>(null)
+  // Permiso de cámara negado: se muestran los pasos para volver a darlo.
+  const [camDenied, setCamDenied] = useState(false)
   const [starting, setStarting] = useState(true)
   const [torch, setTorch] = useState<boolean | null>(null) // null = sin linterna
   const [manual, setManual] = useState(false)
@@ -78,6 +81,7 @@ export function QrScanner({ onResult, onClose, busy = false, message, messageKin
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
       } catch (err) {
         const name = (err as { name?: string })?.name
+        setCamDenied(name === 'NotAllowedError')
         setCamError(name === 'NotAllowedError'
           ? 'No diste permiso para usar la cámara. Actívalo en el navegador o escribe el código.'
           : 'No se pudo abrir la cámara. Escribe el código que muestra el docente.')
@@ -141,28 +145,73 @@ export function QrScanner({ onResult, onClose, busy = false, message, messageKin
     if (manualText.trim()) onResult(manualText.trim())
   }
 
+  const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent)
+
   return (
-    <div className="ac-scan" role="dialog" aria-modal="true" aria-label="Escanear QR de asistencia" data-testid="qr-scanner"
+    <div className="ac-scan" role="dialog" aria-modal="true" aria-labelledby="ac-scan-title" data-testid="qr-scanner"
       data-state={camError ? 'error' : starting ? 'loading' : busy ? 'sending' : 'ready'}>
+      <header className="ac-scan__top">
+        <h2 id="ac-scan-title" className="ac-scan__title">Marcar asistencia</h2>
+        <button type="button" className="ac-scan__close" onClick={onClose} data-testid="scan-close">
+          <X size={20} aria-hidden="true" />Cerrar
+        </button>
+      </header>
       <div className="ac-scan__video-wrap">
         <video ref={videoRef} className="ac-scan__video" playsInline muted autoPlay aria-hidden="true" />
         {!camError && <div className="ac-scan__frame" aria-hidden="true" />}
-        <p className="ac-scan__hint" aria-live="polite">
-          {camError ?? (starting ? 'Abriendo la cámara…' : busy ? 'Registrando tu asistencia…' : 'Apunta al QR que muestra el docente')}
-        </p>
+        {!camError && (
+          <p className="ac-scan__hint" aria-live="polite">
+            {/* TEXTO */}
+            {starting ? 'Abriendo la cámara…' : busy ? 'Registrando tu asistencia…' : 'Apunta al código del tablero'}
+          </p>
+        )}
+        {camError && (
+          <div className="ac-scan__error" role="alert">
+            <span className="ac-scan__error-icon" aria-hidden="true"><CameraOff size={30} /></span>
+            <p className="ac-scan__error-title">{camDenied ? 'La cámara está bloqueada' : 'No pudimos usar la cámara'}</p>
+            <p className="ac-scan__error-text">{camError}</p>
+            {camDenied && (
+              // TEXTO: pasos para volver a permitir la cámara.
+              <ol className="ac-scan__steps">
+                {isIOS ? (
+                  <>
+                    <li>Abre <strong>Ajustes ▸ Safari ▸ Cámara</strong>.</li>
+                    <li>Elige <strong>Preguntar</strong> o <strong>Permitir</strong>.</li>
+                    <li>Vuelve aquí y toca <strong>Marcar con QR</strong> otra vez.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Toca el candado junto a la dirección de la página.</li>
+                    <li>En <strong>Cámara</strong>, elige <strong>Permitir</strong>.</li>
+                    <li>Vuelve a abrir el escáner.</li>
+                  </>
+                )}
+              </ol>
+            )}
+          </div>
+        )}
       </div>
       <div className="ac-scan__bar">
-        {message && <p className={`ac-scan__msg ac-scan__msg--${messageKind}`} role={messageKind === 'error' ? 'alert' : 'status'} data-testid="scan-msg">{message}</p>}
+        {message && (
+          <p className={`ac-scan__msg ac-scan__msg--${messageKind}`} role={messageKind === 'error' ? 'alert' : 'status'} data-testid="scan-msg">
+            {messageKind === 'ok' ? <CircleCheck size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
+            <span>{message}</span>
+          </p>
+        )}
         {manual && (
           <form className="ac-scan__manual" onSubmit={submitManual}>
-            <input aria-label="Código o enlace del QR" placeholder="Pega el enlace o código" value={manualText}
-              onChange={(e) => setManualText(e.target.value)} autoFocus={!!camError} data-testid="scan-manual-input" />
+            <input aria-label="Código o enlace del QR" placeholder="Pega el enlace o el código" value={manualText}
+              onChange={(e) => setManualText(e.target.value)} autoFocus={!!camError} data-testid="scan-manual-input"
+              autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" />
             <Button type="submit" variant="primary" disabled={busy || !manualText.trim()}>Enviar</Button>
           </form>
         )}
-        {!manual && <Button variant="secondary" onClick={() => setManual(true)}>Escribir el código</Button>}
-        {torch !== null && <Button variant="secondary" aria-pressed={torch} onClick={() => void toggleTorch()}>{torch ? 'Apagar linterna' : 'Linterna'}</Button>}
-        <Button variant="ghost" onClick={onClose} data-testid="scan-close" style={{ color: '#fff' }}>Cerrar</Button>
+        {!manual && <Button variant="secondary" className="ac-btn" onClick={() => setManual(true)}><Keyboard size={18} aria-hidden="true" />Escribir el código</Button>}
+        {torch !== null && (
+          <Button variant="secondary" className="ac-btn" aria-pressed={torch} onClick={() => void toggleTorch()}>
+            <Flashlight size={18} aria-hidden="true" />{torch ? 'Apagar linterna' : 'Linterna'}
+          </Button>
+        )}
       </div>
     </div>
   )
