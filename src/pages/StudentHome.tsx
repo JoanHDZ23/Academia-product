@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Icon } from '../components'
+import { Bell, CalendarCheck, CircleCheck, Clock, Laptop, Lock, MapPin, QrCode, ScanFace, UserRound, Users, WifiOff } from 'lucide-react'
+import { Button } from '../components'
 import { FaceScan } from '../components/FaceScan'
 import { ApiError, NetworkError, apiRequest, errorMessage, type AcademicNotification, type InstitutionSettings, type IngresoQrResponse, type StudentTodaySession } from '../lib/api'
 import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
@@ -160,15 +161,16 @@ export default function StudentHome() {
   return (
     <div className="student-home">
       <header className="student-home__header">
-        <h1>Hola, {user?.nombreCompleto?.split(' ')[0] ?? 'estudiante'} 👋</h1>
+        <h1>Hola, {user?.nombreCompleto?.split(' ')[0] ?? 'estudiante'}</h1>
         <p>Estas son tus clases de hoy.</p>
       </header>
 
-      {!online && <div className="ac-banner ac-banner--offline" role="status"><strong>Sin conexión.</strong> Para marcar asistencia necesitas internet.</div>}
+      {!online && <div className="ac-banner ac-banner--offline" role="status"><WifiOff className="ac-banner__icon" size={18} aria-hidden="true" /><span><strong>Sin conexión.</strong> Para marcar asistencia necesitas internet.</span></div>}
 
       {qrResult && (
         <div className={`ac-banner ac-banner--${qrResult.kind === 'ok' ? 'ok' : 'error'}`} role={qrResult.kind === 'ok' ? 'status' : 'alert'} data-testid="qr-result">
-          <span>{qrResult.kind === 'ok' ? '✅ ' : ''}{qrResult.text}</span>
+          {qrResult.kind === 'ok' && <CircleCheck className="ac-banner__icon" size={20} aria-hidden="true" />}
+          <span>{qrResult.text}</span>
           {qrResult.kind === 'error' && qrOn && <Button size="sm" variant="secondary" className="ac-banner__action" onClick={openScanner}>Volver a escanear</Button>}
         </div>
       )}
@@ -177,8 +179,8 @@ export default function StudentHome() {
       {loading && sesiones.length === 0 && <Skeleton rows={2} card />}
       {!loading && loadError && sesiones.length === 0 && (
         loadError === 'offline'
-          ? <StateBlock kind="offline" icon="📡" title="Sin conexión" text="No pudimos cargar tus clases de hoy." action={<Button size="sm" variant="primary" onClick={() => void load()}>Reintentar</Button>} />
-          : <StateBlock kind="error" icon="⚠️" title="No se pudieron cargar tus clases" text={loadError} action={<Button size="sm" variant="primary" onClick={() => void load()}>Reintentar</Button>} />
+          ? <StateBlock kind="offline" title="Sin conexión" text="No pudimos cargar tus clases de hoy." action={<Button size="sm" variant="primary" onClick={() => void load()}>Reintentar</Button>} />
+          : <StateBlock kind="error" title="No se pudieron cargar tus clases" text={loadError} action={<Button size="sm" variant="primary" onClick={() => void load()}>Reintentar</Button>} />
       )}
 
       {/* Notificación de clase próxima */}
@@ -187,14 +189,15 @@ export default function StudentHome() {
           <div className="student-next-card__badge">Próxima clase</div>
           <h2>{proxima.subjectNombre}</h2>
           <p className="student-next-card__meta">
-            🕒 {proxima.horaInicio}{proxima.horaFin ? `–${proxima.horaFin}` : ''} · 🏫 {proxima.academicGroupNombre}
+            <Clock size={15} aria-hidden="true" />{proxima.horaInicio}{proxima.horaFin ? `–${proxima.horaFin}` : ''}
+            <Users size={15} aria-hidden="true" style={{ marginLeft: '.35rem' }} />{proxima.academicGroupNombre}
           </p>
-          {proxima.docenteNombre && <p className="student-next-card__meta">🧑‍🏫 {proxima.docenteNombre}</p>}
+          {proxima.docenteNombre && <p className="student-next-card__meta"><UserRound size={15} aria-hidden="true" />{proxima.docenteNombre}</p>}
           {proxima.esVirtual ? (
-            <p className="student-next-card__sede">💻 Clase virtual.</p>
+            <p className="student-next-card__sede"><Laptop size={15} aria-hidden="true" />Clase virtual.</p>
           ) : proxima.sede ? (
             <p className="student-next-card__sede">
-              📍 {proxima.sede.nombre}{proxima.sede.direccion ? ` · ${proxima.sede.direccion}` : ''}
+              <MapPin size={15} aria-hidden="true" />{proxima.sede.nombre}{proxima.sede.direccion ? ` · ${proxima.sede.direccion}` : ''}
               {proxima.sede.latitud && proxima.sede.longitud && (
                 <a className="student-sede-link" href={`https://www.google.com/maps/search/?api=1&query=${proxima.sede.latitud},${proxima.sede.longitud}`} target="_blank" rel="noreferrer"> Ver ubicación</a>
               )}
@@ -202,21 +205,21 @@ export default function StudentHome() {
           ) : null}
 
           {proxima.estado === 'finalizada' ? (
-            <div className="student-marked">🔒 Clase finalizada{proxima.miEstado ? ` · tu estado: ${proxima.miEstado}` : ''}</div>
+            <div className="student-marked"><Lock size={16} aria-hidden="true" />Clase finalizada{proxima.miEstado ? ` · tu estado: ${proxima.miEstado}` : ''}</div>
           ) : proxima.yaMarcoIngreso ? (
-            <div className="student-marked">✅ Ya marcaste tu ingreso ({proxima.miEstado})</div>
+            <div className="student-marked"><CircleCheck size={18} aria-hidden="true" />Ya marcaste tu ingreso ({proxima.miEstado})</div>
           ) : (
             <>
               {qrOn && (
-                <Button variant="primary" className="ac-primary-cta" data-testid="scan-open" disabled={!online} onClick={openScanner}>
+                <Button variant="primary" className="ac-primary-cta ac-btn" data-testid="scan-open" disabled={!online} onClick={openScanner}>
                   {/* TEXTO */}
-                  📷 Marcar con QR
+                  <QrCode size={22} aria-hidden="true" />Marcar con QR
                 </Button>
               )}
-              {qrOn && <small className="student-next-card__meta">Escanea el código que proyecta tu docente en el salón.</small>}
+              {qrOn && <small className="student-next-card__hint">Escanea el código que proyecta tu docente en el salón.</small>}
               {faceOn && (qrOn
-                ? <button type="button" className="ac-link-btn" data-testid="face-open" onClick={() => startMark(proxima)}>Usar mi rostro</button>
-                : <Button variant="primary" className="ac-primary-cta" data-testid="face-open" onClick={() => startMark(proxima)}><Icon name="icon-user" size={16} /> Marcar con mi rostro</Button>)}
+                ? <button type="button" className="ac-link-btn student-next-card__alt" data-testid="face-open" onClick={() => startMark(proxima)}><ScanFace size={18} aria-hidden="true" />Prefiero usar mi rostro</button>
+                : <Button variant="primary" className="ac-primary-cta ac-btn" data-testid="face-open" onClick={() => startMark(proxima)}><ScanFace size={22} aria-hidden="true" />Marcar con mi rostro</Button>)}
               {!qrOn && !faceOn && <small className="student-next-card__meta">Tu docente registra la asistencia en la lista.</small>}
             </>
           )}
@@ -225,7 +228,8 @@ export default function StudentHome() {
 
       {!loading && !loadError && sesiones.length === 0 && (
         <div className="student-empty-card" data-testid="no-classes">
-          <p>No tienes clases programadas para hoy. 🎉</p>
+          <span className="ac-state__icon" aria-hidden="true" style={{ alignSelf: 'center' }}><CalendarCheck size={22} /></span>
+          <p>No tienes clases programadas para hoy.</p>
           <small>Los días con clase verás aquí el botón para marcar tu asistencia.</small>
         </div>
       )}
@@ -238,14 +242,14 @@ export default function StudentHome() {
             <div key={s.id} className="student-list__item">
               <div>
                 <strong>{s.horaInicio}{s.horaFin ? `–${s.horaFin}` : ''} · {s.subjectNombre}</strong>
-                <small>{s.academicGroupNombre}{s.sede ? ` · 📍 ${s.sede.nombre}` : ''}</small>
+                <small>{s.academicGroupNombre}{s.sede ? ` · ${s.sede.nombre}` : ''}</small>
               </div>
               {s.estado === 'finalizada'
-                ? <span className="student-badge">🔒 {s.miEstado ?? 'finalizada'}</span>
+                ? <span className="student-badge"><Lock size={13} aria-hidden="true" />{s.miEstado ?? 'finalizada'}</span>
                 : s.yaMarcoIngreso
-                  ? <span className="student-badge student-badge--ok">✅ {s.miEstado}</span>
+                  ? <span className="student-badge student-badge--ok"><CircleCheck size={14} aria-hidden="true" />{s.miEstado}</span>
                   : qrOn
-                    ? <Button size="sm" variant="ghost" disabled={!online} onClick={openScanner}>Marcar con QR</Button>
+                    ? <Button size="sm" variant="secondary" className="ac-btn" disabled={!online} onClick={openScanner}><QrCode size={16} aria-hidden="true" />Marcar</Button>
                     : faceOn ? <Button size="sm" variant="ghost" onClick={() => startMark(s)}>Marcar</Button> : null}
             </div>
           ))}
@@ -259,7 +263,7 @@ export default function StudentHome() {
       {/* Notificaciones */}
       {notifs.length > 0 && (
         <section className="student-list">
-          <h3>🔔 Notificaciones</h3>
+          <h3 className="ac-section-title"><Bell size={18} aria-hidden="true" />Notificaciones</h3>
           {notifs.map((n) => (
             <div key={n.id} className={`student-notif student-notif--${n.nivel}`}>
               <strong>{n.titulo}</strong>
@@ -270,7 +274,7 @@ export default function StudentHome() {
       )}
 
       {scanning && (
-        <Suspense fallback={<div className="ac-scan" data-state="loading"><p className="ac-scan__hint">Abriendo la cámara…</p></div>}>
+        <Suspense fallback={<div className="ac-scan" data-state="loading" role="status"><p className="ac-scan__hint" style={{ top: '50%' }}>Abriendo la cámara…</p></div>}>
           <QrScanner onResult={onScan} onClose={() => setScanning(false)} busy={qrBusy} message={scanMsg} />
         </Suspense>
       )}

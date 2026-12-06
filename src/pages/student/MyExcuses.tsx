@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CircleAlert, CircleCheck, FileText, Send } from 'lucide-react'
 import { Button } from '../../components'
 import { apiRequest, errorMessage, type ClassSessionResponse, type Justificacion } from '../../lib/api'
 import { MAX_MOTIVO, TIPO_EXCUSA, fechasRecientes, isoLocal, validarExcusa } from '../../lib/seguimiento'
@@ -37,25 +38,28 @@ export default function MyExcuses({ token, requiereExcusaFormal, online }: { tok
   return (
     <section className="ac-card" data-testid="my-excuses" data-state={state.status === 'missing' ? 'error' : state.status}>
       <div className="ac-card__head">
-        <h3 className="ac-card__title">Mis excusas</h3>
+        <h3 className="ac-card__title"><FileText size={20} aria-hidden="true" />Mis excusas</h3>
         {state.status !== 'missing' && (
-          <Button size="sm" variant="secondary" data-testid="excuse-open" disabled={!online} onClick={() => { setOk(null); setOpen(true) }}>Enviar excusa</Button>
+          <Button size="sm" variant="secondary" className="ac-btn" data-testid="excuse-open" disabled={!online} onClick={() => { setOk(null); setOpen(true) }}><Send size={16} aria-hidden="true" />Enviar excusa</Button>
         )}
       </div>
-      {ok && <div className="ac-banner ac-banner--ok" role="status">{ok}</div>}
+      {ok && <div className="ac-banner ac-banner--ok" role="status"><CircleCheck className="ac-banner__icon" size={18} aria-hidden="true" /><span>{ok}</span></div>}
       {state.status === 'loading' && <Skeleton rows={2} />}
       {state.status === 'missing' && <MissingEndpoint />}
       {(state.status === 'error' || state.status === 'offline') && state.data.length === 0 && (
         <StateBlock kind={state.status} title="No se pudieron cargar tus excusas" text={state.error}
           action={<Button size="sm" variant="secondary" onClick={() => void load()}>Reintentar</Button>} />
       )}
-      {state.status === 'empty' && <p className="ac-item__meta" style={{ margin: 0 }}>Si faltaste a clase, envía aquí tu excusa para que la revisen.</p>}
+      {state.status === 'empty' && <p className="ac-card__hint">Si faltaste a clase, envía aquí tu excusa para que la revisen.</p>}
       {state.data.length > 0 && (
         <ul className="ac-list">
           {state.data.slice(0, 5).map((j) => (
             <li key={j.id} className="ac-item" data-testid="my-excuse-row">
               <div className="ac-item__main">
-                <span className="ac-item__title">{TIPO_EXCUSA[j.tipo] ?? j.tipo} <span className={`ac-chip ${ESTADO_CHIP[j.estado]?.cls ?? ''}`}>{ESTADO_CHIP[j.estado]?.label ?? j.estado}</span></span>
+                <div className="ac-item__headline">
+                  <span className="ac-item__title">Excusa {(TIPO_EXCUSA[j.tipo] ?? j.tipo).toLowerCase()}</span>
+                  <span className={`ac-chip ${ESTADO_CHIP[j.estado]?.cls ?? ''}`}>{ESTADO_CHIP[j.estado]?.label ?? j.estado}</span>
+                </div>
                 <span className="ac-item__meta">{j.fechasAfectadas.map((f) => fmtFechaLarga(f)).join(' · ')}</span>
                 {j.respuesta && <span className="ac-item__meta">Respuesta: {j.respuesta}</span>}
               </div>
@@ -133,18 +137,18 @@ function ExcuseForm({ token, requiereExcusaFormal, onClose, onSent }: {
             {Object.entries(TIPO_EXCUSA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-        <fieldset className="ac-field ac-field--full" style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={{ fontWeight: 600, fontSize: '.85rem', marginBottom: '.25rem' }}>¿Qué días faltaste?</legend>
+        <fieldset className="ac-field ac-field--full ac-fieldset--plain">
+          <legend className="ac-legend" style={{ marginBottom: '.4rem' }}>¿Qué días faltaste?</legend>
           <div className="ac-dates">
             {fechas.map((f) => (
-              <button key={f} type="button" className="ac-seg__btn" style={{ flex: '0 0 auto', border: '1px solid var(--clr-border)' }}
-                aria-pressed={sel.includes(f)} onClick={() => toggleFecha(f)}>{chipFecha(f, hoy, fechas[1])}</button>
+              <button key={f} type="button" className="ac-date-chip"
+                aria-pressed={sel.includes(f)} onClick={() => toggleFecha(f)}>{sel.includes(f) && <CircleCheck size={15} aria-hidden="true" />}{chipFecha(f, hoy, fechas[1])}</button>
             ))}
           </div>
         </fieldset>
         {sesiones.length > 0 && (
-          <fieldset className="ac-field ac-field--full" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend style={{ fontWeight: 600, fontSize: '.85rem' }}>Clases</legend>
+          <fieldset className="ac-field ac-field--full ac-fieldset--plain">
+            <legend className="ac-legend" style={{ marginBottom: '.4rem' }}>Clases a las que faltaste</legend>
             <div className="ac-checks">
               {sesiones.map((s) => (
                 <label key={s.id}><input type="checkbox" checked={sesSel.has(s.id)} onChange={() => toggleSes(s.id)} />
@@ -156,14 +160,14 @@ function ExcuseForm({ token, requiereExcusaFormal, onClose, onSent }: {
         <label className="ac-field ac-field--full">
           <span>Motivo</span>
           <textarea rows={4} maxLength={MAX_MOTIVO} value={motivo} onChange={(e) => setMotivo(e.target.value)} data-testid="excuse-motivo" />
-          <small>{motivo.length}/{MAX_MOTIVO}</small>
+          <small className="ac-field__count">{motivo.length}/{MAX_MOTIVO}</small>
         </label>
         <label className="ac-field ac-field--full">
           <span>Enlace del soporte {docObligatorio ? '(obligatorio)' : '(opcional)'}</span>
           <input type="url" inputMode="url" placeholder="https://drive.google.com/…" value={documentoUrl} onChange={(e) => setDocumentoUrl(e.target.value)} />
           <small>Sube la incapacidad o el soporte a Drive o similar y pega el enlace.</small>
         </label>
-        {error && <p className="ac-form__error" role="alert">{error}</p>}
+        {error && <p className="ac-form__error" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
       </div>
     </Sheet>
   )

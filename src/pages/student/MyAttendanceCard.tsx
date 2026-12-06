@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ChartPie, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '../../components'
 import { apiRequest, type StudentPercentResponse } from '../../lib/api'
 import { fmtPct, isoLocal, rangoUltimosDias } from '../../lib/seguimiento'
 import { MissingEndpoint, stateFromError, type ListState } from '../academic/seguimiento-shared'
 import { Skeleton, StateBlock } from '../academic/ui'
+import { Breakdown } from '../academic/SeguimientoAsistencia'
 
 /** "Mi asistencia": porcentaje de los últimos 30 días y por asignatura (A4). */
 export default function MyAttendanceCard({ token, userId }: { token: string; userId: string }) {
@@ -27,8 +29,8 @@ export default function MyAttendanceCard({ token, userId }: { token: string; use
   return (
     <section className="ac-card" data-testid="my-attendance" data-state={state.status === 'missing' ? 'error' : state.status}>
       <div className="ac-card__head">
-        <h3 className="ac-card__title">Mi asistencia</h3>
-        <small className="ac-item__meta">Últimos 30 días</small>
+        <h3 className="ac-card__title"><ChartPie size={20} aria-hidden="true" />Mi asistencia</h3>
+        <span className="ac-chip">Últimos 30 días</span>
       </div>
       {state.status === 'loading' && !d && <Skeleton rows={2} />}
       {state.status === 'missing' && <MissingEndpoint />}
@@ -36,28 +38,26 @@ export default function MyAttendanceCard({ token, userId }: { token: string; use
         <StateBlock kind={state.status} title="No se pudo cargar tu asistencia" text={state.error}
           action={<Button size="sm" variant="secondary" onClick={() => void load()}>Reintentar</Button>} />
       )}
-      {state.status === 'empty' && <p className="ac-item__meta" style={{ margin: 0 }}>Aún no hay registros.</p>}
+      {/* TEXTO */}
+      {state.status === 'empty' && <p className="ac-card__hint">Aún no hay registros. Aquí verás tu porcentaje cuando empieces a marcar asistencia.</p>}
       {state.status === 'ready' && d && (
         <>
           <div className="ac-percent">
             <span className="ac-percent__value">{fmtPct(d.porcentajeAsistencia)}</span>
-            <span className="ac-item__meta">de asistencia en {d.totalSesiones} clase(s)</span>
+            <span className="ac-percent__caption">de asistencia en {d.totalSesiones === 1 ? '1 clase' : `${d.totalSesiones} clases`}</span>
           </div>
-          <p className="ac-breakdown" style={{ margin: 0 }}>
-            <span>Presente: {d.presentes}</span><span>Tarde: {d.tardanzas}</span>
-            <span>Justificado: {d.justificados}</span><span>Ausente: {d.ausentes}</span>
-          </p>
+          <Breakdown p={d.presentes} t={d.tardanzas} j={d.justificados} a={d.ausentes} />
           {d.porMateria.length > 0 && (
             <>
               <button type="button" className="ac-link-btn" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
-                {abierto ? 'Ocultar por asignatura' : 'Ver por asignatura'}
+                {abierto ? 'Ocultar por asignatura' : 'Ver por asignatura'}{abierto ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
               </button>
               {abierto && (
                 <ul className="ac-list">
                   {d.porMateria.map((m) => (
                     <li key={m.subjectId} className="ac-item">
                       <div className="ac-item__main"><span className="ac-item__title">{m.subjectNombre ?? 'Asignatura'}</span><span className="ac-item__meta">{m.total} clase(s)</span></div>
-                      <strong>{fmtPct(m.porcentajeAsistencia)}</strong>
+                      <strong className="ac-pct">{fmtPct(m.porcentajeAsistencia)}</strong>
                     </li>
                   ))}
                 </ul>
