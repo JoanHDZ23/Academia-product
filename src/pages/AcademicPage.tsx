@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../components'
 import { apiRequest, type AcademicGroupResponse, type AcademicGroupTeacher, type AcademicNotification, type AcademicPerson, type ClassSessionResponse, type DiaSemana, type HorarioFranja, type LocationResponse, type SubjectResponse } from '../lib/api'
 import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
@@ -7,8 +7,19 @@ import ClassesTab from './academic/ClassesTab'
 import PeopleTab from './academic/PeopleTab'
 import { DIAS, type Feedback } from './academic/shared'
 
-// ── Constantes ────────────────────────────────────────────────────────────────
-type Tab = 'personas' | 'asignaturas' | 'sedes' | 'grupos' | 'horarios' | 'misclases' | 'misgrupos'
+// ── Pestañas (en la URL: ?tab=…) ──────────────────────────────────────────────
+// Los valores son estables y se pueden enlazar desde el inicio o las alertas.
+type Tab = 'clases' | 'seguimiento' | 'personas' | 'grupos' | 'horarios' | 'asignaturas' | 'sedes' | 'salones'
+
+/** Alias de las pestañas anteriores (enlaces viejos). */
+const TAB_ALIAS: Record<string, Tab> = { misclases: 'clases', misgrupos: 'salones' }
+
+function tabsForRole(role: string | undefined): Tab[] {
+  if (role === 'docente') return ['clases', 'seguimiento', 'salones']
+  if (role === 'admin') return ['clases', 'seguimiento', 'personas', 'grupos', 'horarios', 'asignaturas', 'sedes']
+  // Coordinación: no confirma listas (el backend no se lo permite), sí hace seguimiento.
+  return ['seguimiento', 'personas', 'grupos', 'horarios', 'asignaturas', 'sedes']
+}
 
 
 // ── Componente principal ──────────────────────────────────────────────────────
@@ -19,12 +30,37 @@ export default function AcademicPage() {
   return <AcademicManagement />
 }
 
+// TEXTO: nombres de las pestañas (el diseñador cambia los emojis por íconos).
+const TAB_LABEL: Record<Tab, string> = {
+  clases: '🧑‍🏫 Clases',
+  seguimiento: '📈 Seguimiento',
+  personas: '👥 Personas',
+  grupos: '🏫 Grupos / Salones',
+  horarios: '🗓️ Horarios',
+  asignaturas: '📚 Asignaturas',
+  sedes: '📍 Sedes',
+  salones: '🏫 Mis salones',
+}
+
 function AcademicManagement() {
   const token = getCurrentToken() ?? ''
   const user = getCurrentUser()
   const isAdmin = user?.role === 'admin'
   const isDocente = user?.role === 'docente'
-  const [tab, setTab] = useState<Tab>(isDocente ? 'misclases' : 'personas')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const allowedTabs = tabsForRole(user?.role)
+  const rawTab = searchParams.get('tab') ?? ''
+  const wanted = (TAB_ALIAS[rawTab] ?? rawTab) as Tab
+  // Sin tab (o uno que el rol no tiene): la primera del rol. Pasar lista es la tarea diaria.
+  const tab: Tab = allowedTabs.includes(wanted) ? wanted : allowedTabs[0]
+  const setTab = useCallback((t: Tab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', t)
+      next.delete('s')
+      return next
+    })
+  }, [setSearchParams])
   const [feedback, setFeedback] = useState<Feedback>(null)
   const [showNotifs, setShowNotifs] = useState(false)
   const [notifications, setNotifications] = useState<AcademicNotification[]>([])
@@ -131,21 +167,19 @@ function AcademicManagement() {
         </div>
       )}
 
-      <nav className="academic__tabs">
-        {(isDocente || isAdmin) && <button className={tab === 'misclases' ? 'is-active' : ''} onClick={() => setTab('misclases')}>🧑‍🏫 Mis clases</button>}
-        {isDocente && <button className={tab === 'misgrupos' ? 'is-active' : ''} onClick={() => setTab('misgrupos')}>🏫 Mis salones</button>}
-        {!isDocente && <button className={tab === 'personas' ? 'is-active' : ''} onClick={() => setTab('personas')}>👥 Personas</button>}
-        {!isDocente && <button className={tab === 'asignaturas' ? 'is-active' : ''} onClick={() => setTab('asignaturas')}>📚 Asignaturas</button>}
-        {!isDocente && <button className={tab === 'sedes' ? 'is-active' : ''} onClick={() => setTab('sedes')}>📍 Sedes</button>}
-        {!isDocente && <button className={tab === 'grupos' ? 'is-active' : ''} onClick={() => setTab('grupos')}>🏫 Grupos / Salones</button>}
-        {!isDocente && <button className={tab === 'horarios' ? 'is-active' : ''} onClick={() => setTab('horarios')}>🗓️ Horarios</button>}
+      <nav className="academic__tabs" aria-label="Secciones de gestión">
+        {allowedTabs.map((t) => (
+          <button key={t} type="button" className={tab === t ? 'is-active' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+            {TAB_LABEL[t]}
+          </button>
+        ))}
       </nav>
 
       <div className="academic__body">
-        {tab === 'misclases' && (
+        {tab === 'clases' && (
           <ClassesTab token={token} notify={notify} onChange={loadNotifications} />
         )}
-        {tab === 'misgrupos' && isDocente && (
+        {tab === 'salones' && isDocente && (
           <TeacherGroupsTab token={token} groups={groups} notify={notify} />
         )}
         {tab === 'personas' && !isDocente && (

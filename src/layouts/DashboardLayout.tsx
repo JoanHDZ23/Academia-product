@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { CalendarClock, ClipboardList, Home, LogOut } from 'lucide-react'
-import { clearCurrentUser, getCurrentToken, getCurrentUser } from '../lib/auth-storage'
+import { clearApiCache, clearCurrentUser, getCurrentToken, getCurrentUser } from '../lib/auth-storage'
 import { apiRequest, type CompanyResponse } from '../lib/api'
 
 type NavItem = { to: string; label: string; end?: boolean; icon: typeof Home }
@@ -33,7 +33,7 @@ export function DashboardLayout() {
     return list
   }, [isStaff])
 
-  const logout = () => { clearCurrentUser(); navigate('/login', { replace: true }) }
+  const logout = () => { clearCurrentUser(); clearApiCache(); navigate('/login', { replace: true }) }
 
   // 401 en cualquier llamada: la sesión venció.
   useEffect(() => {

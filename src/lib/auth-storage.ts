@@ -83,3 +83,14 @@ export function clearCurrentUser() {
   window.localStorage.removeItem(OFFLINE_SESSION_KEY)
   window.localStorage.removeItem(SESSION_VERSION_KEY)
 }
+
+/**
+ * Borra la caché de respuestas de la API del Service Worker (`academia-api`).
+ * Se llama al cerrar sesión: sin red, un equipo compartido podría mostrar datos
+ * del usuario anterior.
+ */
+export function clearApiCache() {
+  try {
+    if (typeof caches !== 'undefined') void caches.delete('academia-api')
+  } catch { /* sin Cache API */ }
+}
