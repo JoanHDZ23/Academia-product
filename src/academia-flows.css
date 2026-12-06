@@ -662,3 +662,4 @@ nav.academic__tabs button.is-active svg { opacity: 1; }
   .ac-qr__code, .ac-qr__placeholder { width: min(80vw, 44vh); }
   .ac-qr__side { gap: .5rem; }
 }
+.ac-sheet__foot-error { flex: 1 1 100%; }

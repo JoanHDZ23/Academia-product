@@ -127,6 +127,8 @@ function ExcuseForm({ token, requiereExcusaFormal, onClose, onSent }: {
   return (
     <Sheet open title="Enviar excusa" onClose={onClose} testId="excuse-form" labelledBy="excuse-form-title"
       footer={<>
+        {/* El error va en el pie: siempre visible junto al botón, aunque el formulario sea largo */}
+        {error && <p className="ac-form__error ac-sheet__foot-error" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
         <Button variant="ghost" onClick={onClose} disabled={saving}>Cancelar</Button>
         <Button variant="primary" onClick={() => void enviar()} disabled={saving} data-testid="excuse-send">{saving ? 'Enviando…' : 'Enviar excusa'}</Button>
       </>}>
@@ -167,7 +169,6 @@ function ExcuseForm({ token, requiereExcusaFormal, onClose, onSent }: {
           <input type="url" inputMode="url" placeholder="https://drive.google.com/…" value={documentoUrl} onChange={(e) => setDocumentoUrl(e.target.value)} />
           <small>Sube la incapacidad o el soporte a Drive o similar y pega el enlace.</small>
         </label>
-        {error && <p className="ac-form__error" role="alert"><CircleAlert size={18} aria-hidden="true" />{error}</p>}
       </div>
     </Sheet>
   )

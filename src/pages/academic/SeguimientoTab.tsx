@@ -272,6 +272,7 @@ function RevisarExcusa({ token, j, estado, notify, onClose, onDone }: {
     <Sheet open title={aprobar ? 'Aprobar excusa' : 'Rechazar excusa'} subtitle={`${j.solicitanteNombre} · ${j.fechasAfectadas.map((f) => fmtFechaLarga(f)).join(', ')}`}
       onClose={onClose} testId="excuse-review" labelledBy="excuse-review-title"
       footer={<>
+        {error && <p className="ac-form__error ac-sheet__foot-error" role="alert">{error}</p>}
         <Button variant="ghost" onClick={onClose} disabled={saving}>Cancelar</Button>
         <Button variant="primary" onClick={() => void enviar()} disabled={saving} data-testid="excuse-review-save">{saving ? 'Guardando…' : aprobar ? 'Aprobar' : 'Rechazar'}</Button>
       </>}>
@@ -285,7 +286,6 @@ function RevisarExcusa({ token, j, estado, notify, onClose, onDone }: {
           <span>{aprobar ? 'Mensaje para el alumno (opcional)' : 'Motivo del rechazo'}</span>
           <textarea rows={3} maxLength={1000} value={respuesta} onChange={(e) => setRespuesta(e.target.value)} />
         </label>
-        {error && <p className="ac-form__error" role="alert">{error}</p>}
       </div>
     </Sheet>
   )
