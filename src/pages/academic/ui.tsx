@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CircleAlert, Inbox, MessageCircle, WifiOff, X } from 'lucide-react'
 import { waLink } from '../../lib/whatsapp'
 
 /** Estado de vista para el arnés del diseñador (§3.5). */
@@ -25,13 +26,21 @@ export function Skeleton({ rows = 4, card = false }: { rows?: number; card?: boo
   )
 }
 
-/** Bloque de estado vacío / error / sin conexión con acción opcional. */
+const STATE_ICON = { empty: Inbox, error: CircleAlert, offline: WifiOff } as const
+
+/**
+ * Bloque de estado vacío / error / sin conexión con acción opcional.
+ * `icon` acepta un ícono de lucide-react; sin él se usa el del tipo de estado.
+ */
 export function StateBlock({ kind = 'empty', icon, title, text, action }: {
-  kind?: 'empty' | 'error' | 'offline'; icon?: string; title: string; text?: ReactNode; action?: ReactNode
+  kind?: 'empty' | 'error' | 'offline'; icon?: ReactNode; title: string; text?: ReactNode; action?: ReactNode
 }) {
+  const Fallback = STATE_ICON[kind]
+  // Compatibilidad: los emojis que lleguen como texto se cambian por el ícono del estado.
+  const glyph = icon && typeof icon !== 'string' ? icon : <Fallback size={22} strokeWidth={2} />
   return (
     <div className={`ac-state ac-state--${kind}`} role={kind === 'error' ? 'alert' : undefined}>
-      {icon && <span className="ac-state__icon" aria-hidden="true">{icon}</span>}
+      <span className="ac-state__icon" aria-hidden="true">{glyph}</span>
       <p className="ac-state__title">{title}</p>
       {text && <p className="ac-state__text">{text}</p>}
       {action}
@@ -42,8 +51,9 @@ export function StateBlock({ kind = 'empty', icon, title, text, action }: {
 export function OfflineBanner({ children }: { children?: ReactNode }) {
   return (
     <div className="ac-banner ac-banner--offline" role="status">
+      <WifiOff className="ac-banner__icon" size={18} aria-hidden="true" />
       {/* TEXTO */}
-      <strong>Sin conexión.</strong> <span>{children ?? 'Algunas acciones quedan deshabilitadas hasta que vuelva la red.'}</span>
+      <span><strong>Sin conexión.</strong> {children ?? 'Algunas acciones quedan deshabilitadas hasta que vuelva la red.'}</span>
     </div>
   )
 }
@@ -78,11 +88,11 @@ export function Sheet({ open, title, subtitle, onClose, children, footer, labell
       <button type="button" className="ac-sheet__backdrop" aria-label="Cerrar" tabIndex={-1} onClick={onClose} />
       <div className="ac-sheet__panel" role="dialog" aria-modal="true" aria-labelledby={labelledBy} ref={panelRef} tabIndex={-1}>
         <header className="ac-sheet__head">
-          <div>
+          <div className="ac-sheet__heading">
             <h2 id={labelledBy} className="ac-sheet__title">{title}</h2>
             {subtitle && <p className="ac-sheet__sub">{subtitle}</p>}
           </div>
-          <button type="button" className="ac-sheet__close" aria-label="Cerrar" onClick={onClose}>✕</button>
+          <button type="button" className="ac-sheet__close" aria-label="Cerrar" onClick={onClose}><X size={20} aria-hidden="true" /></button>
         </header>
         <div className="ac-sheet__body">{children}</div>
         {footer && <footer className="ac-sheet__foot">{footer}</footer>}
@@ -103,10 +113,10 @@ export function WhatsAppLink({ phone, text, label = 'Avisar al acudiente', onEdi
     return (
       <span className="ac-item__actions">
         {/* TEXTO */}
-        <span className="ac-wa" aria-disabled="true">Sin teléfono del acudiente</span>
+        <span className="ac-wa" aria-disabled="true"><MessageCircle size={16} aria-hidden="true" />Sin teléfono del acudiente</span>
         {onEdit && <button type="button" className="ac-linkbtn" onClick={onEdit}>Editar</button>}
       </span>
     )
   }
-  return <a className="ac-wa" href={href} target="_blank" rel="noopener noreferrer">💬 {label}</a>
+  return <a className="ac-wa" href={href} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden="true" />{label}</a>
 }

@@ -25,8 +25,8 @@ export type Feedback = { kind: 'success' | 'error'; message: string } | null
 
 export type Notify = (k: 'success' | 'error', m: string) => void
 
-/** "2026-12-06" → "6 de Diciembre de 2026" */
+/** "2026-12-06" → "6 de diciembre de 2026" (mes en minúscula, como en es-CO) */
 export function fmtFechaLarga(iso: string) {
   const [y, m, d] = iso.split('-').map(Number)
-  return `${d} de ${MESES[m - 1]} de ${y}`
+  return `${d} de ${MESES[m - 1].toLowerCase()} de ${y}`
 }

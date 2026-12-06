@@ -1,3 +1,4 @@
+import { Activity, BookOpen, CalendarDays, ClipboardCheck, MapPin, School, Users, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../components'
@@ -32,16 +33,26 @@ export default function AcademicPage() {
   return <AcademicManagement />
 }
 
-// TEXTO: nombres de las pestañas (el diseñador cambia los emojis por íconos).
+// Nombres e íconos de las pestañas (lucide-react, como el resto de Klock).
 const TAB_LABEL: Record<Tab, string> = {
-  clases: '🧑‍🏫 Clases',
-  seguimiento: '📈 Seguimiento',
-  personas: '👥 Personas',
-  grupos: '🏫 Grupos / Salones',
-  horarios: '🗓️ Horarios',
-  asignaturas: '📚 Asignaturas',
-  sedes: '📍 Sedes',
-  salones: '🏫 Mis salones',
+  clases: 'Mis clases',
+  seguimiento: 'Seguimiento',
+  personas: 'Personas',
+  grupos: 'Grupos',
+  horarios: 'Horarios',
+  asignaturas: 'Asignaturas',
+  sedes: 'Sedes',
+  salones: 'Mis salones',
+}
+const TAB_ICON: Record<Tab, LucideIcon> = {
+  clases: ClipboardCheck,
+  seguimiento: Activity,
+  personas: Users,
+  grupos: School,
+  horarios: CalendarDays,
+  asignaturas: BookOpen,
+  sedes: MapPin,
+  salones: School,
 }
 
 function AcademicManagement() {
@@ -180,9 +191,14 @@ function AcademicManagement() {
 
       <nav className="academic__tabs" aria-label="Secciones de gestión">
         {allowedTabs.map((t) => (
-          <button key={t} type="button" className={tab === t ? 'is-active' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
-            {TAB_LABEL[t]}
-          </button>
+          (() => {
+            const Ico = TAB_ICON[t]
+            return (
+              <button key={t} type="button" className={tab === t ? 'is-active' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+                <Ico size={17} aria-hidden="true" />{TAB_LABEL[t]}
+              </button>
+            )
+          })()
         ))}
       </nav>
 
