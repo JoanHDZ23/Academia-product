@@ -1,4 +1,4 @@
-import { Activity, BookOpen, CalendarDays, ClipboardCheck, MapPin, School, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, BookOpen, CalendarDays, ClipboardCheck, MapPin, School, Users, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../components'
@@ -156,8 +156,8 @@ function AcademicManagement() {
           <p>{isDocente ? 'Gestiona tus clases, confirma asistencia e invita a tus alumnos.' : 'Registra docentes y alumnos, crea asignaturas, grupos de salón y horarios de clase.'}</p>
         </div>
         <div className="academic__notif">
-          <button className="academic__bell" onClick={() => { setShowNotifs((v) => !v); void loadNotifications() }} title="Notificaciones">
-            🔔{notifications.length > 0 && <span className="academic__bell-badge">{notifications.length}</span>}
+          <button className="academic__bell" onClick={() => { setShowNotifs((v) => !v); void loadNotifications() }} title="Notificaciones" aria-label={`Notificaciones${notifications.length ? ` (${notifications.length} nuevas)` : ""}`} aria-expanded={showNotifs}>
+            <Bell size={20} aria-hidden="true" />{notifications.length > 0 && <span className="academic__bell-badge">{notifications.length}</span>}
           </button>
           {showNotifs && (
             <div className="academic__notif-panel">

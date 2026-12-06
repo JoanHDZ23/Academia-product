@@ -649,3 +649,16 @@ nav.academic__tabs button.is-active svg { opacity: 1; }
 .ac-toolbar--filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
 .ac-toolbar--filters .ac-field--search { grid-column: 1 / -1; }
 @media (min-width: 900px) { .ac-toolbar--filters { grid-template-columns: 1fr 1fr 1.4fr; } .ac-toolbar--filters .ac-field--search { grid-column: auto; } }
+.student-empty-card small, .student-home__header p { color: #475569; }
+@media (max-width: 380px) {
+  .ac-seg--grid .ac-seg__btn > svg { display: none; }
+  .ac-seg--grid .ac-seg__btn { padding-inline: .6rem; }
+}
+.ac-field .ac-import__text { min-height: 11rem; font-size: 16px; tab-size: 8; }
+/* Proyector en pantallas bajas (Android 360x640): todo visible sin cortar arriba */
+.ac-qr { align-content: safe center; }
+@media (max-height: 700px) and (orientation: portrait) {
+  .ac-qr { gap: .6rem; }
+  .ac-qr__code, .ac-qr__placeholder { width: min(80vw, 44vh); }
+  .ac-qr__side { gap: .5rem; }
+}

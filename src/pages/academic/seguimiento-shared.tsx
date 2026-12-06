@@ -1,3 +1,4 @@
+import { Wrench } from 'lucide-react'
 import { NetworkError, errorMessage, isMissingEndpoint } from '../../lib/api'
 import { StateBlock, type ViewState } from './ui'
 
@@ -12,7 +13,7 @@ export function stateFromError<T>(err: unknown, data: T, fallback: string): List
 
 export function MissingEndpoint() {
   return (
-    <StateBlock kind="error" icon="🛠️" title="Esta sección aún no está disponible"
+    <StateBlock icon={<Wrench size={22} />} title="Esta sección aún no está disponible"
       text="El servidor de tu institución todavía no tiene esta función. Se activará con la próxima actualización." />
   )
 }

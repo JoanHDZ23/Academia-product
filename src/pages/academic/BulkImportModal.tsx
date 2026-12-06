@@ -150,7 +150,7 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
               <span><Upload size={16} aria-hidden="true" />Subir archivo CSV</span>
               <input type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
             </label>
-            <Button size="sm" variant="secondary" className="ac-btn" onClick={descargarPlantilla}><Download size={16} aria-hidden="true" />Descargar plantilla</Button>
+            <Button size="sm" variant="secondary" className="ac-btn" onClick={descargarPlantilla}><Download size={16} aria-hidden="true" />Plantilla CSV</Button>
           </div>
           {parsed && parsed.avisos.map((a) => <p key={a} className="ac-import__warn"><TriangleAlert size={16} aria-hidden="true" />{a}</p>)}
           <label className="ac-field">
