@@ -51,3 +51,12 @@ export function institutionName(): string {
     return raw ?? ''
   } catch { return '' }
 }
+
+/** Mensaje al acudiente desde Seguimiento ▸ Asistencia. */
+export function textoAsistencia(p: { acudiente?: string; institucion?: string; alumno?: string; porcentaje?: string; dias?: number }): string {
+  const saludo = p.acudiente ? `Hola ${primerNombre(p.acudiente)}` : 'Hola'
+  const inst = p.institucion ? `, le escribimos de ${p.institucion}` : ''
+  const periodo = p.dias ? ` en los últimos ${p.dias} días` : ''
+  const pct = p.porcentaje && p.porcentaje !== '—' ? ` es de ${p.porcentaje}` : ' necesita atención'
+  return `${saludo}${inst}. La asistencia de ${p.alumno ?? 'el estudiante'}${periodo}${pct}. ¿Podemos hablar?`
+}

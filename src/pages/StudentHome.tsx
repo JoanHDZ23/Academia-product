@@ -6,6 +6,8 @@ import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
 import { extractQrToken, mensajeIngresoQr, takePendingQr } from '../lib/qr-token'
 import { loadInstitutionSettings } from '../lib/settings'
 import { Skeleton, StateBlock, useOnline } from './academic/ui'
+import MyAttendanceCard from './student/MyAttendanceCard'
+import MyExcuses from './student/MyExcuses'
 
 // El lector (y ZXing en iPhone) solo se descarga al abrir la cámara.
 const QrScanner = lazy(() => import('../components/QrScanner').then((m) => ({ default: m.QrScanner })))
@@ -249,6 +251,10 @@ export default function StudentHome() {
           ))}
         </section>
       )}
+
+      {/* A4: Mi asistencia y Mis excusas */}
+      {user?.id && <MyAttendanceCard token={token} userId={user.id} />}
+      <MyExcuses token={token} requiereExcusaFormal={!!settings.requiereExcusaFormal} online={online} />
 
       {/* Notificaciones */}
       {notifs.length > 0 && (

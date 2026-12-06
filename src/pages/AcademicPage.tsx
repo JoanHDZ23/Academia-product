@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../components'
 import { apiRequest, type AcademicGroupResponse, type AcademicGroupTeacher, type AcademicNotification, type AcademicPerson, type ClassSessionResponse, type DiaSemana, type HorarioFranja, type LocationResponse, type SubjectResponse } from '../lib/api'
 import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
+import SeguimientoTab from './academic/SeguimientoTab'
 import ClassesTab from './academic/ClassesTab'
 import { useQueueFlush } from './academic/useQueueFlush'
 import PeopleTab from './academic/PeopleTab'
@@ -188,6 +189,9 @@ function AcademicManagement() {
       <div className="academic__body">
         {tab === 'clases' && (
           <ClassesTab token={token} notify={notify} onChange={loadNotifications} userId={user?.id ?? ''} companyId={user?.companyId ?? ''} />
+        )}
+        {tab === 'seguimiento' && (
+          <SeguimientoTab token={token} role={user?.role ?? ''} groups={groups} notify={notify} />
         )}
         {tab === 'salones' && isDocente && (
           <TeacherGroupsTab token={token} groups={groups} notify={notify} />
