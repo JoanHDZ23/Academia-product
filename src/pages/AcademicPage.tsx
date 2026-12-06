@@ -77,6 +77,8 @@ function AcademicManagement() {
     setTimeout(() => setFeedback(null), 4000)
   }, [])
 
+  const [peopleStatus, setPeopleStatus] = useState<'loading' | 'error' | 'ready'>('loading')
+  const [peopleError, setPeopleError] = useState<string | null>(null)
   const loadPeople = useCallback(async () => {
     try {
       const [docs, studs] = await Promise.all([
@@ -85,7 +87,11 @@ function AcademicManagement() {
       ])
       setDocentes(docs)
       setEstudiantes(studs)
+      setPeopleStatus('ready')
     } catch (err) {
+      setPeopleError(err instanceof Error ? err.message : 'Error cargando personas')
+      // Si ya había datos, se conservan; si no, la pestaña muestra el error con Reintentar.
+      setPeopleStatus((prev) => (prev === 'ready' ? 'ready' : 'error'))
       notify('error', err instanceof Error ? err.message : 'Error cargando personas')
     }
   }, [token, notify])
@@ -185,7 +191,7 @@ function AcademicManagement() {
         {tab === 'personas' && !isDocente && (
           <PeopleTab
             token={token} isAdmin={isAdmin} docentes={docentes} estudiantes={estudiantes}
-            reload={loadPeople} notify={notify}
+            reload={loadPeople} notify={notify} status={peopleStatus} loadError={peopleError}
           />
         )}
         {tab === 'asignaturas' && !isDocente && (

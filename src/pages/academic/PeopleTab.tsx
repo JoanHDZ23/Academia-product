@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react'
-import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../../components'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Button, Modal } from '../../components'
 import { apiRequest, type AcademicPerson, type CompanyResponse } from '../../lib/api'
-import { TIPO_DOC_OPTS } from './shared'
+import PersonFormModal from './PersonFormModal'
+import { Skeleton, StateBlock, type ViewState } from './ui'
 
 // ── Pestaña: Personas (docentes y alumnos) ────────────────────────────────────
-export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify }: {
+export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify, status = 'ready', loadError }: {
   token: string; isAdmin: boolean; docentes: AcademicPerson[]; estudiantes: AcademicPerson[]
   reload: () => Promise<void>; notify: (k: 'success' | 'error', m: string) => void
+  /** Estado de la carga de personas (lo maneja AcademicPage). */
+  status?: 'loading' | 'error' | 'ready'; loadError?: string | null
 }) {
-  const [modalRole, setModalRole] = useState<'docente' | 'estudiante' | null>(null)
+  const [form, setForm] = useState<{ role: 'docente' | 'estudiante'; person: AcademicPerson | null } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AcademicPerson | null>(null)
   const [busy, setBusy] = useState(false)
   // Institución vinculada a turnos: los docentes son los empleados de turnos.
@@ -32,50 +35,6 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
     }
   }
 
-  const personFields = (role: 'docente' | 'estudiante'): CustomFormField[] => [
-    { name: 'nombreCompleto', label: 'Nombre completo', required: true, fullWidth: true, placeholder: 'Nombre y apellidos' },
-    { name: 'tipoDocumento', label: 'Tipo de documento', type: 'select', required: true, defaultValue: 'CC', options: TIPO_DOC_OPTS },
-    { name: 'numeroDocumento', label: 'Número de documento', required: true, placeholder: '1234567890' },
-    { name: 'correo', label: 'Correo', type: 'email', required: true, placeholder: 'correo@ejemplo.com' },
-    { name: 'telefono', label: 'Teléfono', type: 'tel', placeholder: '3001234567' },
-    ...(role === 'docente'
-      ? [
-          { name: 'especialidad', label: 'Especialidad / área', placeholder: 'Ej. Matemáticas', fullWidth: true } as CustomFormField,
-          { name: 'titulo', label: 'Título', placeholder: 'Ej. Licenciado en...' } as CustomFormField,
-          { name: 'codigo', label: 'Código docente', placeholder: 'Opcional' } as CustomFormField,
-        ]
-      : [
-          { name: 'codigo', label: 'Código estudiante', placeholder: 'Opcional', fullWidth: true } as CustomFormField,
-        ]),
-  ]
-
-  const handleCreate = async (role: 'docente' | 'estudiante', values: CustomFormValues) => {
-    setBusy(true)
-    try {
-      const body: Record<string, unknown> = {
-        role,
-        nombreCompleto: values.nombreCompleto,
-        tipoDocumento: values.tipoDocumento,
-        numeroDocumento: values.numeroDocumento,
-        correo: values.correo,
-        telefono: values.telefono || undefined,
-      }
-      if (role === 'docente') {
-        body.docente = { especialidad: values.especialidad || undefined, titulo: values.titulo || undefined, codigo: values.codigo || undefined }
-      } else {
-        body.estudiante = { codigo: values.codigo || undefined }
-      }
-      await apiRequest('/academic/people', { method: 'POST', token, body })
-      notify('success', `${role === 'docente' ? 'Docente' : 'Estudiante'} registrado.`)
-      setModalRole(null)
-      await reload()
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const handleDelete = async () => {
     if (!deleteTarget) return
     setBusy(true)
@@ -91,31 +50,48 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
     }
   }
 
+  const viewState: ViewState = status === 'loading' ? 'loading'
+    : status === 'error' ? 'error'
+    : docentes.length + estudiantes.length === 0 ? 'empty' : 'ready'
+
+  if (status === 'loading') {
+    return <div className="ac-view" data-state="loading" aria-busy="true"><Skeleton rows={6} /></div>
+  }
+  if (status === 'error') {
+    return (
+      <div className="ac-view" data-state="error">
+        {/* TEXTO */}
+        <StateBlock kind="error" icon="⚠️" title="No se pudieron cargar las personas" text={loadError ?? undefined}
+          action={<Button size="sm" variant="primary" onClick={() => void reload()}>Reintentar</Button>} />
+      </div>
+    )
+  }
+
   return (
-    <div className="academic-grid-2">
+    <div className="academic-grid-2" data-state={viewState}>
       <PeopleColumn
         title="Docentes" icon="🧑‍🏫" people={docentes} isAdmin={isAdmin}
         canAdd={!linkedToTurnos}
         note={linkedToTurnos ? 'Los docentes son los empleados de turnos: créalos o desactívalos en turnos y se actualizan aquí.' : undefined}
-        onAdd={() => setModalRole('docente')} onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
+        onAdd={() => setForm({ role: 'docente', person: null })} onEdit={(p) => setForm({ role: 'docente', person: p })}
+        onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
         subtitle={(p) => p.docente?.especialidad || 'Sin especialidad'}
       />
       <PeopleColumn
         title="Alumnos" icon="🎓" people={estudiantes} isAdmin={isAdmin} canAdd
         note="Los alumnos solo existen en Horarios. Ingresan por el enlace del proyecto con su documento y un PIN que crean la primera vez."
-        onAdd={() => setModalRole('estudiante')} onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
-        subtitle={(p) => p.estudiante?.codigo ? `Código: ${p.estudiante.codigo}` : p.numeroDocumento}
+        onAdd={() => setForm({ role: 'estudiante', person: null })} onEdit={(p) => setForm({ role: 'estudiante', person: p })}
+        onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
+        subtitle={(p) => [p.estudiante?.codigo ? `Código: ${p.estudiante.codigo}` : p.numeroDocumento, p.estudiante?.acudiente ? `Acudiente: ${p.estudiante.acudiente.nombre}` : ''].filter(Boolean).join(' · ')}
+        emptyText="Aún no hay alumnos. Agrégalos uno por uno o importa tu lista desde Excel."
       />
 
-      <Modal open={modalRole !== null} title={`Registrar ${modalRole === 'docente' ? 'docente' : 'alumno'}`} onClose={() => setModalRole(null)}>
-        {modalRole && (
-          <CustomForm
-            title="" fields={personFields(modalRole)} showReset={false}
-            submitLabel={busy ? 'Guardando...' : 'Registrar'}
-            onSubmit={(v) => void handleCreate(modalRole, v)}
-          />
-        )}
-      </Modal>
+      {form && (
+        <PersonFormModal
+          token={token} role={form.role} person={form.person} notify={notify}
+          onClose={() => setForm(null)} onSaved={reload}
+        />
+      )}
 
       <Modal open={deleteTarget !== null} title="Eliminar persona" onClose={() => setDeleteTarget(null)}>
         <div className="academic-confirm">
@@ -132,23 +108,34 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
   )
 }
 
-function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onDelete, onResetPin, subtitle }: {
+function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onEdit, onDelete, onResetPin, subtitle, emptyText, extraActions }: {
   title: string; icon: string; people: AcademicPerson[]; isAdmin: boolean; canAdd: boolean; note?: string
-  onAdd: () => void; onDelete: (p: AcademicPerson) => void; onResetPin: (p: AcademicPerson) => void
-  subtitle: (p: AcademicPerson) => string
+  onAdd: () => void; onEdit: (p: AcademicPerson) => void; onDelete: (p: AcademicPerson) => void; onResetPin: (p: AcademicPerson) => void
+  subtitle: (p: AcademicPerson) => string; emptyText?: string; extraActions?: ReactNode
 }) {
+  const [q, setQ] = useState('')
+  const query = q.trim().toLowerCase()
+  const visibles = query
+    ? people.filter((p) => `${p.nombreCompleto} ${p.numeroDocumento} ${p.estudiante?.codigo ?? ''}`.toLowerCase().includes(query))
+    : people
   return (
     <section className="academic-card">
       <div className="academic-card__head">
         <h3>{icon} {title} <span className="academic-count">{people.length}</span></h3>
-        {isAdmin && canAdd && <Button size="sm" variant="primary" onClick={onAdd}>+ Agregar</Button>}
+        <div className="ac-toolbar">
+          {extraActions}
+          {isAdmin && canAdd && <Button size="sm" variant="primary" onClick={onAdd}>+ Agregar</Button>}
+        </div>
       </div>
       {note && <p className="hz-note">{note}</p>}
+      {people.length > 12 && (
+        <input className="ac-att__search" type="search" placeholder={`Buscar en ${title.toLowerCase()}…`} aria-label={`Buscar en ${title.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} />
+      )}
       {people.length === 0 ? (
-        <p className="academic-empty">Aún no hay {title.toLowerCase()}.</p>
+        <StateBlock icon={icon} title={`Aún no hay ${title.toLowerCase()}.`} text={emptyText} />
       ) : (
         <ul className="academic-list">
-          {people.map((p) => (
+          {visibles.map((p) => (
             <li key={p.id} className="academic-list__item">
               <div className="academic-list__info">
                 <strong>
@@ -160,6 +147,7 @@ function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onDel
               </div>
               {isAdmin && (
                 <div style={{ display: 'flex', gap: '.25rem', flexShrink: 0 }}>
+                  <button className="academic-icon-btn" title="Editar" aria-label={`Editar a ${p.nombreCompleto}`} data-testid="person-edit" onClick={() => onEdit(p)}>✏️</button>
                   {p.hasPin && (
                     <button className="academic-icon-btn" title="Reiniciar PIN" aria-label={`Reiniciar PIN de ${p.nombreCompleto}`} onClick={() => onResetPin(p)}>🔑</button>
                   )}

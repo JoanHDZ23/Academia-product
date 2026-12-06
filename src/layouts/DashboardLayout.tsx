@@ -45,7 +45,7 @@ export function DashboardLayout() {
   useEffect(() => {
     if (!token) return
     void apiRequest<CompanyResponse>('/companies/me', { token })
-      .then((c) => setCompanyName(c.nombre))
+      .then((c) => { setCompanyName(c.nombre); try { localStorage.setItem('academia:institution-name', c.nombre) } catch { /* sin almacenamiento */ } })
       .catch(() => setCompanyName(''))
   }, [token])
 
