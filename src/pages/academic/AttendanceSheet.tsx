@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CheckCheck, Check, CircleCheck, Clock, CloudUpload, FileCheck, Info, Search, TriangleAlert, UsersRound, X } from 'lucide-react'
 import { Button } from '../../components'
 import {
   apiRequest, errorMessage, NetworkError,
@@ -13,8 +14,25 @@ import { OfflineBanner, Sheet, Skeleton, StateBlock, useOnline, WhatsAppLink, ty
 // TEXTO: etiquetas de las marcas.
 const MARK_LABEL: Record<Mark, string> = { sin_marcar: 'Sin marcar', presente: 'Presente', tardanza: 'Tarde', ausente: 'Ausente', justificado: 'Excusa aprobada' }
 const MARK_LETTER: Record<'presente' | 'tardanza' | 'ausente', string> = { presente: 'P', tardanza: 'T', ausente: 'A' }
+const MARK_ICON = { presente: Check, tardanza: Clock, ausente: X } as const
+
+/** Contador con letra + número + color (nunca solo color). */
+function Tally({ c, testId }: { c: { presente: number; tardanza: number; ausente: number; justificado: number; sin_marcar?: number }; testId?: string }) {
+  // TEXTO
+  const frase = `${c.presente} presentes, ${c.tardanza} tarde, ${c.ausente} ausentes${c.justificado ? `, ${c.justificado} con excusa` : ''}${c.sin_marcar ? `, ${c.sin_marcar} sin marcar` : ''}`
+  return (
+    <div className="ac-tally" aria-live="polite" data-testid={testId}>
+      <span className="ac-sr">{frase}</span>
+      <span className="ac-tally__item ac-tally__item--presente" aria-hidden="true"><span className="ac-tally__key">P</span>{c.presente}</span>
+      <span className="ac-tally__item ac-tally__item--tardanza" aria-hidden="true"><span className="ac-tally__key">T</span>{c.tardanza}</span>
+      <span className="ac-tally__item ac-tally__item--ausente" aria-hidden="true"><span className="ac-tally__key">A</span>{c.ausente}</span>
+      {c.justificado > 0 && <span className="ac-tally__item ac-tally__item--justificado" aria-hidden="true"><span className="ac-tally__key">J</span>{c.justificado}</span>}
+      {!!c.sin_marcar && <span className="ac-tally__item ac-tally__item--sin_marcar" aria-hidden="true">{c.sin_marcar} sin marcar</span>}
+    </div>
+  )
+}
 const MOTIVO: Record<string, string> = {
-  justificado: 'tiene excusa aprobada (no se cambió)',
+  justificado: 'tiene excusa aprobada',
   confirmacion_mas_reciente: 'ya tenía un guardado más reciente desde otro equipo',
   no_pertenece_al_grupo: 'ya no está en el grupo',
 }
@@ -132,16 +150,15 @@ export default function AttendanceSheet({ token, session, userId, companyId, onC
   } else if (loadState === 'ready' && estudiantes.length > 0) {
     footer = confirming ? (
       <>
-        <span className="ac-sheet__foot-text" role="alert">{c.sin_marcar} sin marcar se guardarán como ausentes.</span>
-        <Button variant="ghost" onClick={() => setConfirming(false)}>Revisar</Button>
+        <span className="ac-confirm-text" role="alert"><TriangleAlert size={18} aria-hidden="true" />
+          {c.sin_marcar === 1 ? '1 alumno sin marcar quedará como ausente.' : `${c.sin_marcar} alumnos sin marcar quedarán como ausentes.`}</span>
+        <Button variant="secondary" onClick={() => setConfirming(false)}>Revisar</Button>
         <Button variant="primary" data-testid="att-confirm-yes" disabled={saving} onClick={() => void guardar()}>Guardar igual</Button>
       </>
     ) : (
       <>
-        <span className="ac-sheet__foot-text" aria-live="polite" data-testid="att-counter">
-          {c.presente} presentes · {c.tardanza} tarde · {c.ausente} ausentes{c.justificado ? ` · ${c.justificado} con excusa` : ''} · {c.sin_marcar} sin marcar
-        </span>
-        <Button variant="primary" data-testid="att-save" disabled={saving} onClick={() => void guardar()}>{saving ? 'Guardando…' : 'Guardar'}</Button>
+        <Tally c={c} testId="att-counter" />
+        <Button variant="primary" data-testid="att-save" disabled={saving} onClick={() => void guardar()}>{saving ? 'Guardando…' : 'Guardar lista'}</Button>
       </>
     )
   }
@@ -150,12 +167,12 @@ export default function AttendanceSheet({ token, session, userId, companyId, onC
     <Sheet open title={`Pasar lista · ${session.subjectNombre ?? 'Clase'}`} subtitle={subtitle} onClose={onClose} footer={footer} testId="attendance-sheet" dataState={resultado ? 'ready' : viewState}>
       {loadState === 'loading' && <div aria-busy="true"><Skeleton rows={8} /></div>}
       {loadState === 'error' && (
-        <StateBlock kind="error" icon="⚠️" title="No se pudo abrir la lista" text={loadError ?? undefined}
+        <StateBlock kind="error" title="No se pudo abrir la lista" text={loadError ?? undefined}
           action={<Button size="sm" variant="primary" onClick={() => void load()}>Reintentar</Button>} />
       )}
       {loadState === 'offline' && (
         // TEXTO
-        <StateBlock kind="offline" icon="📡" title="Sin conexión"
+        <StateBlock kind="offline" title="Sin conexión"
           text="Abre esta clase una vez con conexión para poder pasar lista sin internet."
           action={<Button size="sm" variant="primary" onClick={() => void load()}>Reintentar</Button>} />
       )}
@@ -163,19 +180,25 @@ export default function AttendanceSheet({ token, session, userId, companyId, onC
       {loadState === 'ready' && !resultado && (
         <>
           {!online && <OfflineBanner>Puedes pasar lista: se guardará en el teléfono y se enviará al volver la conexión.</OfflineBanner>}
-          {pendingEntry(session.id, userId) && <div className="ac-banner ac-banner--pending">Esta lista está guardada en el teléfono y aún no se ha enviado.</div>}
+          {pendingEntry(session.id, userId) && <div className="ac-banner ac-banner--pending"><CloudUpload className="ac-banner__icon" size={18} aria-hidden="true" /><span>Esta lista está guardada en el teléfono y aún no se ha enviado.</span></div>}
           {saveError && <div className="ac-banner ac-banner--error" role="alert">{saveError}</div>}
           {estudiantes.length === 0 ? (
-            <StateBlock icon="🎓" title="El grupo no tiene alumnos" text="Agrega alumnos al grupo desde Personas o Grupos." />
+            <StateBlock icon={<UsersRound size={22} />} title="El grupo no tiene alumnos" text="Agrega alumnos al grupo desde Personas o Grupos." />
           ) : (
             <>
-              <div className="ac-toolbar">
-                <Button size="sm" variant="secondary" data-testid="all-present" onClick={() => setMarks((m) => allPresent(m))}>Todos presentes</Button>
-                <span className="ac-item__meta">Toca un nombre para cambiar: presente → tarde → ausente.</span>
+              <div className="ac-att-toolbar">
+                <button type="button" className="ac-allpresent" data-testid="all-present" onClick={() => setMarks((m) => allPresent(m))}>
+                  <CheckCheck size={20} aria-hidden="true" />Todos presentes
+                </button>
+                {/* TEXTO */}
+                <p className="ac-att-hint">Luego toca a quien faltó o llegó tarde. Tocar el nombre cambia P → T → A.</p>
+                {estudiantes.length > 12 && (
+                  <label className="ac-search">
+                    <Search size={18} aria-hidden="true" />
+                    <input className="ac-att__search" type="search" placeholder="Buscar por nombre o código" aria-label="Buscar alumno" value={q} onChange={(e) => setQ(e.target.value)} />
+                  </label>
+                )}
               </div>
-              {estudiantes.length > 12 && (
-                <input className="ac-att__search" type="search" placeholder="Buscar por nombre o código" aria-label="Buscar alumno" value={q} onChange={(e) => setQ(e.target.value)} />
-              )}
               <ul className="ac-att ac-list" aria-label="Alumnos">
                 {visibles.map((e) => {
                   const m = marks[e.userId] ?? 'sin_marcar'
@@ -186,17 +209,25 @@ export default function AttendanceSheet({ token, session, userId, companyId, onC
                         onClick={() => setMark(e.userId, nextMark(m))} aria-label={`${e.nombreCompleto ?? 'Alumno'}: ${MARK_LABEL[m]}. Tocar para cambiar.`}>
                         <span className="ac-att-row__name">{e.nombreCompleto ?? 'Alumno'}</span>
                         <span className="ac-att-row__meta">
-                          {[e.codigo, ingreso, e.asistencia?.validacionIngreso === 'pendiente' ? 'ingreso por validar' : '', MARK_LABEL[m]].filter(Boolean).join(' · ')}
+                          {e.codigo && <span>{e.codigo}</span>}
+                          {ingreso && <span>{ingreso}</span>}
+                          {e.asistencia?.validacionIngreso === 'pendiente' && <span className="ac-att-row__flag">Ingreso por validar</span>}
+                          {m === 'sin_marcar' && <span>Sin marcar</span>}
                         </span>
                       </button>
                       {m === 'justificado' ? (
-                        <span className="ac-mark-locked" title="Excusa aprobada: no se cambia desde la lista">J · Excusa</span>
+                        <span className="ac-mark-locked" title="Excusa aprobada: no se cambia desde la lista"><FileCheck size={14} aria-hidden="true" />Excusa</span>
                       ) : (
                         <div className="ac-marks" role="group" aria-label={`Marcar a ${e.nombreCompleto ?? 'alumno'}`}>
-                          {(['presente', 'tardanza', 'ausente'] as const).map((k) => (
-                            <button key={k} type="button" className={`ac-mark ac-mark--${k}`} aria-pressed={m === k}
-                              aria-label={MARK_LABEL[k]} onClick={() => setMark(e.userId, k)}>{MARK_LETTER[k]}</button>
-                          ))}
+                          {(['presente', 'tardanza', 'ausente'] as const).map((k) => {
+                            const Ico = MARK_ICON[k]
+                            return (
+                              <button key={k} type="button" className={`ac-mark ac-mark--${k}`} aria-pressed={m === k}
+                                aria-label={MARK_LABEL[k]} title={MARK_LABEL[k]} onClick={() => setMark(e.userId, k)}>
+                                <Ico size={14} strokeWidth={3} aria-hidden="true" />{MARK_LETTER[k]}
+                              </button>
+                            )
+                          })}
                         </div>
                       )}
                     </li>
@@ -210,30 +241,32 @@ export default function AttendanceSheet({ token, session, userId, companyId, onC
 
       {resultado && (
         <div className="ac-att-summary" data-testid="att-result">
-          {resultado.pendiente ? (
-            <div className="ac-banner ac-banner--pending" role="status">
-              {/* TEXTO */}
-              <strong>Guardado en el teléfono.</strong> Se enviará solo cuando vuelva la conexión.
-            </div>
-          ) : (
-            <div className="ac-banner" role="status"><strong>Lista guardada.</strong></div>
-          )}
-          <p className="ac-item__meta">
-            {resultado.resumen.presentes} presentes · {resultado.resumen.tardanzas} tarde · {resultado.resumen.ausentes} ausentes
-            {resultado.resumen.justificados ? ` · ${resultado.resumen.justificados} con excusa` : ''}
-          </p>
+          <div className={`ac-result${resultado.pendiente ? ' ac-result--pending' : ''}`} role="status">
+            <span className="ac-result__icon" aria-hidden="true">{resultado.pendiente ? <CloudUpload size={26} /> : <CircleCheck size={28} />}</span>
+            {/* TEXTO */}
+            <p className="ac-result__title">{resultado.pendiente ? 'Guardada en el teléfono' : 'Lista guardada'}</p>
+            {resultado.pendiente && <p className="ac-result__text">Se enviará sola cuando vuelva la conexión.</p>}
+            <Tally c={{ presente: resultado.resumen.presentes, tardanza: resultado.resumen.tardanzas, ausente: resultado.resumen.ausentes, justificado: resultado.resumen.justificados }} />
+          </div>
           {resultado.omitidos.length > 0 && (
-            <div className="ac-banner">
-              <span>No se cambiaron: {resultado.omitidos.map((o) => `${o.nombre} (${o.motivo})`).join('; ')}.</span>
+            <div className="ac-banner ac-banner--pending">
+              <Info className="ac-banner__icon" size={18} aria-hidden="true" />
+              {/* TEXTO */}
+              <span>{resultado.omitidos.length === 1 ? 'Un alumno no se cambió' : `${resultado.omitidos.length} alumnos no se cambiaron`}: {resultado.omitidos.map((o) => `${o.nombre} (${o.motivo})`).join('; ')}.</span>
             </div>
           )}
-          <h3 className="ac-card__title">{resultado.ausentes.length} ausente(s){resultado.ausentes.length ? ' · avisar' : ''}</h3>
+          {resultado.ausentes.length > 0 && (
+            <>
+              {/* TEXTO */}
+              <h3 className="ac-section-title">{resultado.ausentes.length === 1 ? '1 ausente' : `${resultado.ausentes.length} ausentes`} · avisa a su acudiente</h3>
+            </>
+          )}
           <ul className="ac-list">
             {resultado.ausentes.map((e) => (
               <li key={e.userId} className="ac-item">
                 <div className="ac-item__main">
                   <span className="ac-item__title">{e.nombreCompleto}</span>
-                  <span className="ac-item__meta">{e.acudiente ? `Acudiente: ${e.acudiente.nombre}` : 'Sin acudiente registrado'}</span>
+                  <span className="ac-item__meta">{e.acudiente ? `Acudiente: ${e.acudiente.nombre}${e.acudiente.parentesco ? ` (${e.acudiente.parentesco})` : ''}` : 'Sin acudiente registrado'}</span>
                 </div>
                 <WhatsAppLink
                   phone={e.acudiente?.telefono}

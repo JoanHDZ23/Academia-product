@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, CalendarX, ClipboardCheck, CloudUpload, Laptop, QrCode, Users } from 'lucide-react'
 import { Button } from '../../components'
 import { apiRequest, errorMessage, type ClassSessionResponse } from '../../lib/api'
 import { pendingSessions, QUEUE_EVENT } from '../../lib/attendance-queue'
@@ -142,11 +143,22 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
   }
 
   const resumenTxt = (s: ClassSessionResponse) => s.asistenciaResumen && s.asistenciaResumen.porcentajeConfirmado
-    ? `✅ ${s.asistenciaResumen.presentes + s.asistenciaResumen.tardanzas}/${s.asistenciaResumen.totalEstudiantes}`
+    ? `${s.asistenciaResumen.presentes + s.asistenciaResumen.tardanzas}/${s.asistenciaResumen.totalEstudiantes} asistieron`
     : ''
   const pendingChip = (s: ClassSessionResponse) => pending.has(s.id)
-    ? <span className="ac-chip ac-chip--pending" data-testid="chip-pending">Pendiente de enviar</span>
+    ? <span className="ac-chip ac-chip--pending" data-testid="chip-pending"><CloudUpload size={13} aria-hidden="true" />Pendiente de enviar</span>
     : null
+  // TEXTO: estado de la clase como etiqueta legible.
+  const ESTADO: Record<string, { label: string; cls: string }> = {
+    programada: { label: 'Programada', cls: 'ac-chip--accent' },
+    en_curso: { label: 'En curso', cls: 'ac-chip--ok' },
+    finalizada: { label: 'Finalizada', cls: '' },
+    cancelada: { label: 'Cancelada', cls: 'ac-chip--danger' },
+  }
+  const estadoChip = (s: ClassSessionResponse) => {
+    const e = ESTADO[s.estado] ?? { label: s.estado, cls: '' }
+    return <span className={`ac-chip ${e.cls}`}>{e.label}</span>
+  }
 
   const viewState: ViewState = loading && monthSessions.length === 0 ? 'loading'
     : loadError && monthSessions.length === 0 ? (online ? 'error' : 'offline')
@@ -155,13 +167,14 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
   return (
     <section className="academic-card ac-view" data-state={viewState} aria-busy={viewState === 'loading'}>
       <div className="academic-card__head">
-        <h3>🧑‍🏫 Clases</h3>
+        <h3><ClipboardCheck size={20} aria-hidden="true" />Mis clases</h3>
       </div>
 
       {pending.size > 0 && (
         <div className="ac-banner ac-banner--pending" role="status">
           {/* TEXTO */}
-          <span><strong>{pending.size} lista(s) sin enviar.</strong> Se envían solas al volver la conexión.</span>
+          <CloudUpload className="ac-banner__icon" size={18} aria-hidden="true" />
+          <span><strong>{pending.size === 1 ? '1 lista sin enviar.' : `${pending.size} listas sin enviar.`}</strong> Se envían solas al volver la conexión.</span>
           <Button size="sm" variant="secondary" className="ac-banner__action" disabled={!online}
             onClick={() => window.dispatchEvent(new CustomEvent('academia:queue-flush'))}>Reintentar</Button>
         </div>
@@ -172,36 +185,44 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
 
       {viewState === 'loading' && <Skeleton rows={3} card />}
       {viewState === 'error' && (
-        <StateBlock kind="error" icon="⚠️" title="No se pudieron cargar tus clases" text={loadError ?? undefined}
+        <StateBlock kind="error" title="No se pudieron cargar tus clases" text={loadError ?? undefined}
           action={<Button size="sm" variant="primary" onClick={() => void loadMonth()}>Reintentar</Button>} />
       )}
       {viewState === 'offline' && (
-        <StateBlock kind="offline" icon="📡" title="Sin conexión" text="Abre las clases una vez con conexión para tenerlas disponibles sin internet."
+        <StateBlock kind="offline" title="Sin conexión" text="Abre las clases una vez con conexión para tenerlas disponibles sin internet."
           action={<Button size="sm" variant="primary" onClick={() => void loadMonth()}>Reintentar</Button>} />
       )}
 
       {/* Hoy (arriba del calendario) */}
       {viewState !== 'loading' && viewState !== 'error' && viewState !== 'offline' && (
-        <div className="academic-day-detail">
-          <h4>Hoy · {fmtFechaLarga(hoyISO)} <span className="academic-count">{todaySessions.length}</span></h4>
+        <div>
+          <h4 className="ac-today-head">Hoy <small>{fmtFechaLarga(hoyISO)}</small> <span className="academic-count">{todaySessions.length}</span></h4>
           {todaySessions.length === 0 ? (
-            <StateBlock icon="📅" title="No tienes clases hoy" text="Las clases se crean desde Horarios (Generar sesiones)." />
+            <StateBlock icon={<CalendarX size={22} />} title="No tienes clases hoy" text="Revisa el calendario para ver las próximas. Las clases se crean desde Horarios." />
           ) : (
             <ul className="ac-list">
               {todaySessions.map((s) => (
-                <li key={s.id} className="ac-item" data-testid="today-session">
-                  <div className="ac-item__main">
-                    <span className="ac-item__title">{s.horaInicio}{s.horaFin ? `–${s.horaFin}` : ''} · {s.subjectNombre}</span>
-                    <span className="ac-item__meta">
-                      {s.academicGroupNombre}{s.esVirtual ? ' · 💻 Virtual' : ''} {resumenTxt(s) ? ` · ${resumenTxt(s)}` : ''} · {s.estado}
-                    </span>
-                    {pendingChip(s)}
+                <li key={s.id} className="ac-session" data-testid="today-session">
+                  <div className="ac-session__time" aria-label={`De ${s.horaInicio}${s.horaFin ? ` a ${s.horaFin}` : ''}`}>
+                    <strong>{s.horaInicio}</strong>{s.horaFin && <span>{s.horaFin}</span>}
                   </div>
-                  <div className="ac-item__actions">
+                  <div className="ac-session__main">
+                    <span className="ac-session__title">{s.subjectNombre}</span>
+                    <span className="ac-item__meta ac-item__meta--icon">
+                      <Users size={14} aria-hidden="true" />{s.academicGroupNombre}
+                      {s.esVirtual && <><Laptop size={14} aria-hidden="true" />Virtual</>}
+                    </span>
+                    <div className="ac-session__chips">
+                      {estadoChip(s)}
+                      {resumenTxt(s) && <span className="ac-chip ac-chip--ok">{resumenTxt(s)}</span>}
+                      {pendingChip(s)}
+                    </div>
+                  </div>
+                  <div className="ac-session__actions">
                     {qrEnabled && s.estado !== 'finalizada' && online && (
-                      <Button size="sm" variant="secondary" data-testid="open-qr" onClick={() => setQrSession(s)}>Mostrar QR</Button>
+                      <Button variant="secondary" className="ac-btn" data-testid="open-qr" onClick={() => setQrSession(s)}><QrCode size={18} aria-hidden="true" />Mostrar QR</Button>
                     )}
-                    <Button size="sm" variant="primary" data-testid="open-attendance" onClick={() => setSheet(s)}>Pasar lista</Button>
+                    <Button variant="primary" className="ac-btn" data-testid="open-attendance" onClick={() => setSheet(s)}><ClipboardCheck size={18} aria-hidden="true" />Pasar lista</Button>
                   </div>
                 </li>
               ))}
@@ -210,8 +231,8 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
         </div>
       )}
 
-      <details className="ac-fieldset" open={calOpen} onToggle={(e) => setCalOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary>Calendario · {MESES[viewMonth]} {viewYear}</summary>
+      <details className="ac-fieldset ac-cal" open={calOpen} onToggle={(e) => setCalOpen((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary><CalendarDays size={18} aria-hidden="true" />Calendario · {MESES[viewMonth]} {viewYear}</summary>
         <div className="academic-cal-nav">
           <button type="button" onClick={prevMonth} aria-label="Mes anterior">‹</button>
           <strong>{MESES[viewMonth]} {viewYear}</strong>
@@ -265,8 +286,8 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
                   <div className="academic-list__info">
                     <strong>{s.horaInicio}{s.horaFin ? `–${s.horaFin}` : ''} · {s.subjectNombre}</strong>
                     <small>
-                      🏫 {s.academicGroupNombre}
-                      {s.esVirtual && <span className="academic-badge academic-badge--virtual"> 💻 Virtual</span>}
+                      {s.academicGroupNombre}
+                      {s.esVirtual && <span className="academic-badge academic-badge--virtual"> Virtual</span>}
                       {resumenTxt(s) ? ` · ${resumenTxt(s)}` : ''}
                       {' · '}<span className={`academic-badge academic-badge--${s.estado}`}>{s.estado}</span>
                     </small>
@@ -275,17 +296,17 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
                   <div className="academic-list__actions">
                     {s.estado === 'programada' || s.estado === 'en_curso' ? (
                       <>
-                        <Button size="sm" variant="ghost" onClick={() => toggleVirtual(s)}>{s.esVirtual ? '🏫 Presencial' : '💻 Virtual'}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => toggleVirtual(s)}>{s.esVirtual ? 'Pasar a presencial' : 'Marcar virtual'}</Button>
                         <Button size="sm" variant="primary" onClick={() => setSheet(s)}>Pasar lista</Button>
-                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'finalizada')}>✅ Finalizar</Button>
+                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'finalizada')}>Finalizar</Button>
                         {puedeCancelar(s) && (
-                          <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'cancelada')}>🚫 Cancelar</Button>
+                          <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'cancelada')}>Cancelar clase</Button>
                         )}
                       </>
                     ) : (
                       <>
                         <Button size="sm" variant="ghost" onClick={() => setSheet(s)}>Ver / corregir lista</Button>
-                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'programada')}>↩️ Reabrir</Button>
+                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'programada')}>Reabrir</Button>
                       </>
                     )}
                   </div>
@@ -297,7 +318,7 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
       </details>
 
       {qrSession && (
-        <Suspense fallback={<div className="ac-qr" data-state="loading"><p className="ac-qr__meta">Cargando el QR…</p></div>}>
+        <Suspense fallback={<div className="ac-qr" data-state="loading" role="status"><p className="ac-qr__meta">Cargando el QR…</p></div>}>
           <QrProjector token={token} session={qrSession}
             onClose={() => { const s = qrSession; setQrSession(null); void loadMonth(); setSheet(s) }} />
         </Suspense>
