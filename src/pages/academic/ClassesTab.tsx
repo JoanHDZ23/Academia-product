@@ -1,47 +1,78 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Modal } from '../../components'
-import { apiRequest, type ClassSessionResponse, type SessionDetailResponse } from '../../lib/api'
-import { MESES, fmtFechaLarga } from './shared'
+import { Button } from '../../components'
+import { apiRequest, errorMessage, type ClassSessionResponse } from '../../lib/api'
+import { pendingSessions, QUEUE_EVENT } from '../../lib/attendance-queue'
+import AttendanceSheet from './AttendanceSheet'
+import { MESES, fmtFechaLarga, type Notify } from './shared'
+import { Skeleton, StateBlock, useOnline, type ViewState } from './ui'
 
-// ── Pestaña: Mis clases (docente) — calendario + confirmar asistencia ─────────
+const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-export default function ClassesTab({ token, notify, onChange }: {
-  token: string; notify: (k: 'success' | 'error', m: string) => void; onChange: () => Promise<void>
+/** Sesiones con lista guardada en el teléfono sin enviar (se actualiza con la cola). */
+export function usePendingSessions(userId: string): Set<string> {
+  const [set, setSet] = useState<Set<string>>(() => pendingSessions(userId))
+  useEffect(() => {
+    const upd = () => setSet(pendingSessions(userId))
+    window.addEventListener(QUEUE_EVENT, upd)
+    window.addEventListener('storage', upd)
+    return () => { window.removeEventListener(QUEUE_EVENT, upd); window.removeEventListener('storage', upd) }
+  }, [userId])
+  return set
+}
+
+// ── Pestaña: Clases — "Hoy" arriba, calendario, pase de lista (A1) ───────────
+export default function ClassesTab({ token, notify, onChange, userId, companyId }: {
+  token: string; notify: Notify; onChange: () => Promise<void>; userId: string; companyId: string
 }) {
   const now = new Date()
   // Fecha local (no UTC) para que coincida con las celdas del calendario
-  const hoyISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const hoyISO = isoLocal(now)
+  const online = useOnline()
+  const pending = usePendingSessions(userId)
   const [viewYear, setViewYear] = useState(now.getFullYear())
   const [viewMonth, setViewMonth] = useState(now.getMonth()) // 0-11
   const [selectedDate, setSelectedDate] = useState<string>(hoyISO)
   const [monthSessions, setMonthSessions] = useState<ClassSessionResponse[]>([])
-  const [loading, setLoading] = useState(false)
-  const [detail, setDetail] = useState<SessionDetailResponse | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [marks, setMarks] = useState<Record<string, 'presente' | 'ausente' | 'tardanza'>>({})
+  const [todaySessions, setTodaySessions] = useState<ClassSessionResponse[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<ClassSessionResponse | null>(null)
+  // En móvil el calendario mensual queda plegado por defecto.
+  const [calOpen, setCalOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 640px)').matches)
 
   // Rango del mes visible (from/to en ISO)
   const monthRange = useMemo(() => {
     const first = new Date(viewYear, viewMonth, 1)
     const last = new Date(viewYear, viewMonth + 1, 0)
-    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    return { from: iso(first), to: iso(last) }
+    return { from: isoLocal(first), to: isoLocal(last) }
   }, [viewYear, viewMonth])
 
   const loadMonth = useCallback(async () => {
     setLoading(true)
     try {
       const q = new URLSearchParams({ from: monthRange.from, to: monthRange.to })
-      const list = await apiRequest<ClassSessionResponse[]>(`/academic/sessions?${q.toString()}`, { token })
+      const [list, hoy] = await Promise.all([
+        apiRequest<ClassSessionResponse[]>(`/academic/sessions?${q.toString()}`, { token }),
+        apiRequest<ClassSessionResponse[]>(`/academic/sessions?from=${hoyISO}&to=${hoyISO}`, { token }),
+      ])
       setMonthSessions(list)
+      setTodaySessions(hoy.filter((s) => s.estado !== 'cancelada').sort((a, b) => a.horaInicio.localeCompare(b.horaInicio)))
+      setLoadError(null)
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error cargando clases')
+      setLoadError(errorMessage(err, 'Error cargando clases'))
     } finally {
       setLoading(false)
     }
-  }, [token, monthRange, notify])
+  }, [token, monthRange, hoyISO])
 
   useEffect(() => { void loadMonth() }, [loadMonth])
+
+  // Cuando la cola envía listas pendientes, se recarga el resumen del calendario.
+  const [prevPending, setPrevPending] = useState(pending.size)
+  useEffect(() => {
+    if (pending.size < prevPending) void loadMonth()
+    setPrevPending(pending.size)
+  }, [pending.size, prevPending, loadMonth])
 
   // Sesiones agrupadas por fecha (YYYY-MM-DD)
   const sessionsByDate = useMemo(() => {
@@ -70,23 +101,6 @@ export default function ClassesTab({ token, notify, onChange }: {
   const nextMonth = () => { const d = new Date(viewYear, viewMonth + 1, 1); setViewYear(d.getFullYear()); setViewMonth(d.getMonth()) }
 
   const sessions = sessionsByDate.get(selectedDate) ?? []
-  const loadSessions = loadMonth  // reutiliza para recargar tras confirmar
-
-  const openDetail = async (s: ClassSessionResponse) => {
-    try {
-      const d = await apiRequest<SessionDetailResponse>(`/academic/sessions/${s.id}`, { token })
-      setDetail(d)
-      // Inicializa marcas con lo que ya tienen (ingreso biométrico = presente por defecto)
-      const initial: Record<string, 'presente' | 'ausente' | 'tardanza'> = {}
-      for (const e of d.estudiantes) {
-        const est = e.asistencia?.estado
-        initial[e.userId] = est === 'tardanza' ? 'tardanza' : (e.asistencia?.horaIngreso || est === 'presente' ? 'presente' : 'ausente')
-      }
-      setMarks(initial)
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error')
-    }
-  }
 
   const toggleVirtual = async (s: ClassSessionResponse) => {
     try {
@@ -94,16 +108,7 @@ export default function ClassesTab({ token, notify, onChange }: {
       notify('success', res.esVirtual ? 'Clase marcada como VIRTUAL (sin validación de ubicación hoy).' : 'Clase vuelve a ser presencial (valida ubicación).')
       await loadMonth()
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error')
-    }
-  }
-
-  const generateQr = async (s: ClassSessionResponse) => {
-    try {
-      await apiRequest(`/academic/sessions/${s.id}/generate-qr`, { method: 'POST', token, body: { expiracionMin: 30 } })
-      notify('success', 'QR de la clase generado (válido 30 min).')
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error')
+      notify('error', errorMessage(err))
     }
   }
 
@@ -124,169 +129,169 @@ export default function ClassesTab({ token, notify, onChange }: {
       notify('success', `Clase ${res.estado}${extra}.`)
       await loadMonth()
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error')
+      notify('error', errorMessage(err))
     }
   }
 
-  const confirmAsistencia = async () => {
-    if (!detail) return
-    setBusy(true)
-    try {
-      const confirmaciones = detail.estudiantes.map((e) => ({
-        estudianteUserId: e.userId,
-        estado: marks[e.userId] ?? 'ausente',
-      }))
-      await apiRequest('/academic-attendance/docente/confirmar-estudiantes', {
-        method: 'POST', token,
-        body: { sessionId: detail.id, confirmaciones },
-      })
-      notify('success', 'Asistencia confirmada.')
-      setDetail(null)
-      await loadSessions()
-      await onChange()
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Error')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const resumenTxt = (s: ClassSessionResponse) => s.asistenciaResumen && s.asistenciaResumen.porcentajeConfirmado
+    ? `✅ ${s.asistenciaResumen.presentes + s.asistenciaResumen.tardanzas}/${s.asistenciaResumen.totalEstudiantes}`
+    : ''
+  const pendingChip = (s: ClassSessionResponse) => pending.has(s.id)
+    ? <span className="ac-chip ac-chip--pending" data-testid="chip-pending">Pendiente de enviar</span>
+    : null
+
+  const viewState: ViewState = loading && monthSessions.length === 0 ? 'loading'
+    : loadError && monthSessions.length === 0 ? (online ? 'error' : 'offline')
+    : monthSessions.length === 0 && todaySessions.length === 0 ? 'empty' : 'ready'
 
   return (
-    <section className="academic-card">
+    <section className="academic-card ac-view" data-state={viewState} aria-busy={viewState === 'loading'}>
       <div className="academic-card__head">
-        <h3>🧑‍🏫 Mis clases</h3>
+        <h3>🧑‍🏫 Clases</h3>
+      </div>
+
+      {pending.size > 0 && (
+        <div className="ac-banner ac-banner--pending" role="status">
+          {/* TEXTO */}
+          <span><strong>{pending.size} lista(s) sin enviar.</strong> Se envían solas al volver la conexión.</span>
+          <Button size="sm" variant="secondary" className="ac-banner__action" disabled={!online}
+            onClick={() => window.dispatchEvent(new CustomEvent('academia:queue-flush'))}>Reintentar</Button>
+        </div>
+      )}
+      {!online && pending.size === 0 && (
+        <div className="ac-banner ac-banner--offline" role="status"><strong>Sin conexión.</strong> Puedes pasar lista de las clases que ya abriste; se enviará al volver la red.</div>
+      )}
+
+      {viewState === 'loading' && <Skeleton rows={3} card />}
+      {viewState === 'error' && (
+        <StateBlock kind="error" icon="⚠️" title="No se pudieron cargar tus clases" text={loadError ?? undefined}
+          action={<Button size="sm" variant="primary" onClick={() => void loadMonth()}>Reintentar</Button>} />
+      )}
+      {viewState === 'offline' && (
+        <StateBlock kind="offline" icon="📡" title="Sin conexión" text="Abre las clases una vez con conexión para tenerlas disponibles sin internet."
+          action={<Button size="sm" variant="primary" onClick={() => void loadMonth()}>Reintentar</Button>} />
+      )}
+
+      {/* Hoy (arriba del calendario) */}
+      {viewState !== 'loading' && viewState !== 'error' && viewState !== 'offline' && (
+        <div className="academic-day-detail">
+          <h4>Hoy · {fmtFechaLarga(hoyISO)} <span className="academic-count">{todaySessions.length}</span></h4>
+          {todaySessions.length === 0 ? (
+            <StateBlock icon="📅" title="No tienes clases hoy" text="Las clases se crean desde Horarios (Generar sesiones)." />
+          ) : (
+            <ul className="ac-list">
+              {todaySessions.map((s) => (
+                <li key={s.id} className="ac-item" data-testid="today-session">
+                  <div className="ac-item__main">
+                    <span className="ac-item__title">{s.horaInicio}{s.horaFin ? `–${s.horaFin}` : ''} · {s.subjectNombre}</span>
+                    <span className="ac-item__meta">
+                      {s.academicGroupNombre}{s.esVirtual ? ' · 💻 Virtual' : ''} {resumenTxt(s) ? ` · ${resumenTxt(s)}` : ''} · {s.estado}
+                    </span>
+                    {pendingChip(s)}
+                  </div>
+                  <div className="ac-item__actions">
+                    <Button size="sm" variant="primary" data-testid="open-attendance" onClick={() => setSheet(s)}>Pasar lista</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <details className="ac-fieldset" open={calOpen} onToggle={(e) => setCalOpen((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary>Calendario · {MESES[viewMonth]} {viewYear}</summary>
         <div className="academic-cal-nav">
           <button type="button" onClick={prevMonth} aria-label="Mes anterior">‹</button>
           <strong>{MESES[viewMonth]} {viewYear}</strong>
           <button type="button" onClick={nextMonth} aria-label="Mes siguiente">›</button>
         </div>
-      </div>
-
-      {loading && <p className="academic-empty">Cargando calendario...</p>}
-
       {/* Calendario mensual */}
-      <div className="academic-calendar">
-        <div className="academic-cal-grid academic-cal-head">
-          {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((d) => <div key={d} className="academic-cal-dow">{d}</div>)}
-        </div>
-        <div className="academic-cal-grid">
-          {calendarCells.map((cell, i) => {
-            if (!cell) return <div key={`e${i}`} className="academic-cal-cell academic-cal-cell--empty" />
-            const daySessions = sessionsByDate.get(cell.date) ?? []
-            const isToday = cell.date === hoyISO
-            const isSelected = cell.date === selectedDate
-            return (
-              <button
-                key={cell.date}
-                type="button"
-                className={`academic-cal-cell${daySessions.length ? ' has-class' : ''}${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
-                onClick={() => setSelectedDate(cell.date)}
-              >
-                <span className="academic-cal-day">{cell.day}</span>
-                {daySessions.length > 0 && (
-                  <span className="academic-cal-tags">
-                    {daySessions.slice(0, 2).map((s) => (
-                      <span key={s.id} className="academic-cal-tag" title={`${s.horaInicio} · ${s.subjectNombre} · ${s.academicGroupNombre}`}>
-                        {s.horaInicio} {s.subjectNombre}
-                      </span>
-                    ))}
-                    {daySessions.length > 2 && <span className="academic-cal-more">+{daySessions.length - 2}</span>}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Detalle del día seleccionado */}
-      <div className="academic-day-detail">
-        <h4>Clases del {fmtFechaLarga(selectedDate)} <span className="academic-count">{sessions.length}</span></h4>
-        {sessions.length === 0 ? (
-          <p className="academic-empty">No hay clases este día.</p>
-        ) : (
-          <ul className="academic-list">
-            {sessions.map((s) => (
-              <li key={s.id} className="academic-list__item">
-                <div className="academic-list__info">
-                  <strong>{s.horaInicio}{s.horaFin ? `–${s.horaFin}` : ''} · {s.subjectNombre}</strong>
-                  <small>
-                    🏫 {s.academicGroupNombre}
-                    {s.esVirtual && <span className="academic-badge academic-badge--virtual"> 💻 Virtual</span>}
-                    {s.asistenciaResumen ? ` · ✅ ${s.asistenciaResumen.presentes}/${s.asistenciaResumen.totalEstudiantes}` : ''}
-                    {' · '}<span className={`academic-badge academic-badge--${s.estado}`}>{s.estado}</span>
-                  </small>
-                </div>
-                <div className="academic-list__actions">
-                  {s.estado === 'programada' || s.estado === 'en_curso' ? (
-                    <>
-                      <Button size="sm" variant="ghost" onClick={() => toggleVirtual(s)}>{s.esVirtual ? '🏫 Presencial' : '💻 Virtual'}</Button>
-                      <Button size="sm" variant="ghost" onClick={() => generateQr(s)}>QR</Button>
-                      <Button size="sm" variant="primary" onClick={() => openDetail(s)}>Asistencia</Button>
-                      <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'finalizada')}>✅ Finalizar</Button>
-                      {puedeCancelar(s) && (
-                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'cancelada')}>🚫 Cancelar</Button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <Button size="sm" variant="ghost" onClick={() => openDetail(s)}>Ver asistencia</Button>
-                      <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'programada')}>↩️ Reabrir</Button>
-                    </>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Modal de asistencia */}
-      <Modal open={detail !== null} title={detail ? `Asistencia — ${detail.subjectNombre} (${detail.fecha})` : 'Asistencia'} onClose={() => setDetail(null)}>
-        {detail && (
-          <div className="academic-attendance">
-            <p className="academic-hint">
-              Alumnos del grupo: {detail.estudiantes.length}. Los que marcaron ingreso biométrico aparecen con ✅ y hora.
-            </p>
-            <div className="academic-att-list">
-              {detail.estudiantes.length === 0 && <p className="academic-empty">El grupo no tiene alumnos.</p>}
-              {detail.estudiantes.map((e) => {
-                const marcoIngreso = Boolean(e.asistencia?.horaIngreso)
-                return (
-                  <div key={e.userId} className="academic-att-row">
-                    <div className="academic-att-info">
-                      <strong>{e.nombreCompleto}</strong>
-                      <small>
-                        {marcoIngreso
-                          ? `✅ Ingreso ${new Date(e.asistencia!.horaIngreso!).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })} (${e.asistencia?.metodo ?? 'biométrico'})`
-                          : '— sin ingreso registrado'}
-                      </small>
-                    </div>
-                    <div className="academic-att-marks">
-                      {(['presente', 'tardanza', 'ausente'] as const).map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          className={`academic-mark academic-mark--${m} ${marks[e.userId] === m ? 'is-on' : ''}`}
-                          onClick={() => setMarks((prev) => ({ ...prev, [e.userId]: m }))}
-                        >
-                          {m === 'presente' ? 'P' : m === 'tardanza' ? 'T' : 'A'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-            <div className="academic-actions-end">
-              <Button variant="ghost" onClick={() => setDetail(null)}>Cancelar</Button>
-              <Button variant="primary" disabled={busy || detail.estudiantes.length === 0} onClick={confirmAsistencia}>
-                {busy ? 'Guardando...' : 'Confirmar asistencia'}
-              </Button>
-            </div>
+        <div className="academic-calendar">
+          <div className="academic-cal-grid academic-cal-head">
+            {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((d) => <div key={d} className="academic-cal-dow">{d}</div>)}
           </div>
-        )}
-      </Modal>
+          <div className="academic-cal-grid">
+            {calendarCells.map((cell, i) => {
+              if (!cell) return <div key={`e${i}`} className="academic-cal-cell academic-cal-cell--empty" />
+              const daySessions = sessionsByDate.get(cell.date) ?? []
+              const isToday = cell.date === hoyISO
+              const isSelected = cell.date === selectedDate
+              return (
+                <button
+                  key={cell.date}
+                  type="button"
+                  className={`academic-cal-cell${daySessions.length ? ' has-class' : ''}${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`}
+                  onClick={() => setSelectedDate(cell.date)}
+                >
+                  <span className="academic-cal-day">{cell.day}</span>
+                  {daySessions.length > 0 && (
+                    <span className="academic-cal-tags">
+                      {daySessions.slice(0, 2).map((s) => (
+                        <span key={s.id} className="academic-cal-tag" title={`${s.horaInicio} · ${s.subjectNombre} · ${s.academicGroupNombre}`}>
+                          {s.horaInicio} {s.subjectNombre}
+                        </span>
+                      ))}
+                      {daySessions.length > 2 && <span className="academic-cal-more">+{daySessions.length - 2}</span>}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+
+        {/* Detalle del día seleccionado */}
+        <div className="academic-day-detail">
+          <h4>Clases del {fmtFechaLarga(selectedDate)} <span className="academic-count">{sessions.length}</span></h4>
+          {sessions.length === 0 ? (
+            <p className="academic-empty">No hay clases este día.</p>
+          ) : (
+            <ul className="academic-list">
+              {sessions.map((s) => (
+                <li key={s.id} className="academic-list__item">
+                  <div className="academic-list__info">
+                    <strong>{s.horaInicio}{s.horaFin ? `–${s.horaFin}` : ''} · {s.subjectNombre}</strong>
+                    <small>
+                      🏫 {s.academicGroupNombre}
+                      {s.esVirtual && <span className="academic-badge academic-badge--virtual"> 💻 Virtual</span>}
+                      {resumenTxt(s) ? ` · ${resumenTxt(s)}` : ''}
+                      {' · '}<span className={`academic-badge academic-badge--${s.estado}`}>{s.estado}</span>
+                    </small>
+                    {pendingChip(s)}
+                  </div>
+                  <div className="academic-list__actions">
+                    {s.estado === 'programada' || s.estado === 'en_curso' ? (
+                      <>
+                        <Button size="sm" variant="ghost" onClick={() => toggleVirtual(s)}>{s.esVirtual ? '🏫 Presencial' : '💻 Virtual'}</Button>
+                        <Button size="sm" variant="primary" onClick={() => setSheet(s)}>Pasar lista</Button>
+                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'finalizada')}>✅ Finalizar</Button>
+                        {puedeCancelar(s) && (
+                          <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'cancelada')}>🚫 Cancelar</Button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Button size="sm" variant="ghost" onClick={() => setSheet(s)}>Ver / corregir lista</Button>
+                        <Button size="sm" variant="ghost" onClick={() => changeStatus(s, 'programada')}>↩️ Reabrir</Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </details>
+
+      {sheet && (
+        <AttendanceSheet
+          token={token} session={sheet} userId={userId} companyId={companyId} notify={notify}
+          onClose={() => setSheet(null)}
+          onSaved={async () => { await loadMonth(); await onChange() }}
+        />
+      )}
     </section>
   )
 }

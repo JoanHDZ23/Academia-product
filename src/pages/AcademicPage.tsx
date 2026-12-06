@@ -4,6 +4,7 @@ import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues 
 import { apiRequest, type AcademicGroupResponse, type AcademicGroupTeacher, type AcademicNotification, type AcademicPerson, type ClassSessionResponse, type DiaSemana, type HorarioFranja, type LocationResponse, type SubjectResponse } from '../lib/api'
 import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
 import ClassesTab from './academic/ClassesTab'
+import { useQueueFlush } from './academic/useQueueFlush'
 import PeopleTab from './academic/PeopleTab'
 import { DIAS, type Feedback } from './academic/shared'
 
@@ -125,6 +126,9 @@ function AcademicManagement() {
     } catch { /* silencioso */ }
   }, [token])
 
+  // A1: la cola offline del pase de lista se envía sola (docente y admin).
+  useQueueFlush(isDocente || isAdmin ? token : '', user?.id ?? '', notify, loadNotifications)
+
   useEffect(() => {
     // Docentes no gestionan personas/asignaturas
     if (!isDocente) { void loadPeople(); void loadSubjects(); void loadLocations() }
@@ -183,7 +187,7 @@ function AcademicManagement() {
 
       <div className="academic__body">
         {tab === 'clases' && (
-          <ClassesTab token={token} notify={notify} onChange={loadNotifications} />
+          <ClassesTab token={token} notify={notify} onChange={loadNotifications} userId={user?.id ?? ''} companyId={user?.companyId ?? ''} />
         )}
         {tab === 'salones' && isDocente && (
           <TeacherGroupsTab token={token} groups={groups} notify={notify} />
