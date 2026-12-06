@@ -1,3 +1,4 @@
+import { FileSpreadsheet, GraduationCap, KeyRound, Pencil, Plus, Presentation, Search, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Modal } from '../../components'
 import { apiRequest, type AcademicGroupResponse, type AcademicPerson, type CompanyResponse } from '../../lib/api'
@@ -65,7 +66,7 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
     return (
       <div className="ac-view" data-state="error">
         {/* TEXTO */}
-        <StateBlock kind="error" icon="⚠️" title="No se pudieron cargar las personas" text={loadError ?? undefined}
+        <StateBlock kind="error" title="No se pudieron cargar las personas" text={loadError ?? undefined}
           action={<Button size="sm" variant="primary" onClick={() => void reload()}>Reintentar</Button>} />
       </div>
     )
@@ -74,7 +75,7 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
   return (
     <div className="academic-grid-2" data-state={viewState}>
       <PeopleColumn
-        title="Docentes" icon="🧑‍🏫" people={docentes} isAdmin={isAdmin}
+        title="Docentes" icon={<Presentation size={20} aria-hidden="true" />} people={docentes} isAdmin={isAdmin}
         canAdd={!linkedToTurnos}
         note={linkedToTurnos ? 'Los docentes son los empleados de turnos: créalos o desactívalos en turnos y se actualizan aquí.' : undefined}
         onAdd={() => setForm({ role: 'docente', person: null })} onEdit={(p) => setForm({ role: 'docente', person: p })}
@@ -82,13 +83,13 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
         subtitle={(p) => p.docente?.especialidad || 'Sin especialidad'}
       />
       <PeopleColumn
-        title="Alumnos" icon="🎓" people={estudiantes} isAdmin={isAdmin} canAdd
+        title="Alumnos" icon={<GraduationCap size={20} aria-hidden="true" />} people={estudiantes} isAdmin={isAdmin} canAdd
         note="Los alumnos solo existen en Horarios. Ingresan por el enlace del proyecto con su documento y un PIN que crean la primera vez."
         onAdd={() => setForm({ role: 'estudiante', person: null })} onEdit={(p) => setForm({ role: 'estudiante', person: p })}
         onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
         subtitle={(p) => [p.estudiante?.codigo ? `Código: ${p.estudiante.codigo}` : p.numeroDocumento, p.estudiante?.acudiente ? `Acudiente: ${p.estudiante.acudiente.nombre}` : ''].filter(Boolean).join(' · ')}
         emptyText="Aún no hay alumnos. Importa tu lista desde Excel o agrégalos uno por uno."
-        extraActions={isAdmin ? <Button size="sm" variant="secondary" data-testid="bulk-open" onClick={() => setImporting(true)}>Importar desde Excel</Button> : undefined}
+        extraActions={isAdmin ? <Button size="sm" variant="secondary" className="ac-btn" data-testid="bulk-open" onClick={() => setImporting(true)}><FileSpreadsheet size={16} aria-hidden="true" />Importar Excel</Button> : undefined}
       />
 
       {importing && (
@@ -122,7 +123,7 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
 }
 
 function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onEdit, onDelete, onResetPin, subtitle, emptyText, extraActions }: {
-  title: string; icon: string; people: AcademicPerson[]; isAdmin: boolean; canAdd: boolean; note?: string
+  title: string; icon: ReactNode; people: AcademicPerson[]; isAdmin: boolean; canAdd: boolean; note?: string
   onAdd: () => void; onEdit: (p: AcademicPerson) => void; onDelete: (p: AcademicPerson) => void; onResetPin: (p: AcademicPerson) => void
   subtitle: (p: AcademicPerson) => string; emptyText?: string; extraActions?: ReactNode
 }) {
@@ -133,16 +134,19 @@ function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onEdi
     : people
   return (
     <section className="academic-card">
-      <div className="academic-card__head">
-        <h3>{icon} {title} <span className="academic-count">{people.length}</span></h3>
-        <div className="ac-toolbar">
+      <div className="academic-card__head ac-people-head">
+        <h3>{icon}{title} <span className="academic-count">{people.length}</span></h3>
+        <div className="ac-toolbar ac-people-head__actions">
           {extraActions}
-          {isAdmin && canAdd && <Button size="sm" variant="primary" onClick={onAdd}>+ Agregar</Button>}
+          {isAdmin && canAdd && <Button size="sm" variant="primary" className="ac-btn" onClick={onAdd}><Plus size={16} aria-hidden="true" />Agregar</Button>}
         </div>
       </div>
       {note && <p className="hz-note">{note}</p>}
       {people.length > 12 && (
-        <input className="ac-att__search" type="search" placeholder={`Buscar en ${title.toLowerCase()}…`} aria-label={`Buscar en ${title.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="ac-search" style={{ marginBottom: '.6rem' }}>
+          <Search size={18} aria-hidden="true" />
+          <input className="ac-att__search" type="search" placeholder={`Buscar en ${title.toLowerCase()}…`} aria-label={`Buscar en ${title.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
       )}
       {people.length === 0 ? (
         <StateBlock icon={icon} title={`Aún no hay ${title.toLowerCase()}.`} text={emptyText} />
@@ -159,13 +163,13 @@ function PeopleColumn({ title, icon, people, isAdmin, canAdd, note, onAdd, onEdi
                 <small>{subtitle(p)}{p.correo && !p.correo.endsWith('@klock.local') ? ` · ${p.correo}` : ''}</small>
               </div>
               {isAdmin && (
-                <div style={{ display: 'flex', gap: '.25rem', flexShrink: 0 }}>
-                  <button className="academic-icon-btn" title="Editar" aria-label={`Editar a ${p.nombreCompleto}`} data-testid="person-edit" onClick={() => onEdit(p)}>✏️</button>
+                <div className="ac-icon-actions">
+                  <button type="button" className="ac-icon-btn" title="Editar" aria-label={`Editar a ${p.nombreCompleto}`} data-testid="person-edit" onClick={() => onEdit(p)}><Pencil size={18} aria-hidden="true" /></button>
                   {p.hasPin && (
-                    <button className="academic-icon-btn" title="Reiniciar PIN" aria-label={`Reiniciar PIN de ${p.nombreCompleto}`} onClick={() => onResetPin(p)}>🔑</button>
+                    <button type="button" className="ac-icon-btn" title="Reiniciar PIN" aria-label={`Reiniciar PIN de ${p.nombreCompleto}`} onClick={() => onResetPin(p)}><KeyRound size={18} aria-hidden="true" /></button>
                   )}
                   {!p.fromTurnos && (
-                    <button className="academic-icon-btn" title="Eliminar" aria-label={`Eliminar a ${p.nombreCompleto}`} onClick={() => onDelete(p)} style={{ color: '#dc2626' }}>🗑</button>
+                    <button type="button" className="ac-icon-btn ac-icon-btn--danger" title="Eliminar" aria-label={`Eliminar a ${p.nombreCompleto}`} onClick={() => onDelete(p)}><Trash2 size={18} aria-hidden="true" /></button>
                   )}
                 </div>
               )}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { CircleAlert, CircleCheck, Download, TriangleAlert, Upload } from 'lucide-react'
 import { Button } from '../../components'
 import { apiRequest, errorMessage, isMissingEndpoint, NetworkError, type AcademicGroupResponse, type BulkImportResponse } from '../../lib/api'
 import { parsePeopleText, templateCsv, type ParsedPerson } from '../../lib/people-import'
@@ -120,9 +121,14 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
   return (
     <Sheet open title="Importar alumnos" subtitle="Desde Excel, Google Sheets o un archivo CSV" onClose={onClose} footer={footer} testId="bulk-import-sheet" dataState={viewState}>
       <ol className="ac-steps" aria-label="Pasos">
-        <li aria-current={paso === 'pegar' ? 'step' : undefined}>1. Pegar</li>
-        <li aria-current={paso === 'revisar' ? 'step' : undefined}>2. Revisar</li>
-        <li aria-current={paso === 'listo' ? 'step' : undefined}>3. Importar</li>
+        {(['pegar', 'revisar', 'listo'] as const).map((k, i, arr) => {
+          const actual = arr.indexOf(paso as typeof arr[number])
+          return (
+            <li key={k} aria-current={paso === k ? 'step' : undefined} className={i < actual ? 'is-done' : undefined}>
+              <span className="ac-steps__n" aria-hidden="true">{i < actual ? '✓' : i + 1}</span>{['Pegar', 'Revisar', 'Importar'][i]}
+            </li>
+          )
+        })}
       </ol>
       {!online && <OfflineBanner>La importación necesita internet.</OfflineBanner>}
       {error && <div className="ac-banner ac-banner--error" role="alert">{error}</div>}
@@ -130,7 +136,7 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
       {paso === 'pegar' && (
         <>
           {/* TEXTO */}
-          <p className="hz-note">
+          <p className="ac-note" style={{ margin: 0 }}>
             En Excel o Google Sheets selecciona las columnas <strong>con los encabezados</strong> (Nombre, Documento, Acudiente, Teléfono acudiente…), copia y pega aquí.
             Solo el nombre y el documento son obligatorios.
           </p>
@@ -139,14 +145,14 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
             <textarea className="ac-import__text" data-testid="bulk-text" value={texto} onChange={(e) => setTexto(e.target.value)}
               placeholder={'Nombre completo\tDocumento\tAcudiente\tTeléfono acudiente\nAna Ruiz\t1020304050\tMarta Ruiz\t3004445566'} spellCheck={false} />
           </label>
-          <div className="ac-toolbar">
-            <label className="button button--secondary button--sm">
-              Subir CSV
+          <div className="ac-import__tools">
+            <label className="button button--secondary button--sm ac-btn ac-import__file">
+              <span><Upload size={16} aria-hidden="true" />Subir archivo CSV</span>
               <input type="file" accept=".csv,text/csv,text/plain" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
             </label>
-            <Button size="sm" variant="ghost" onClick={descargarPlantilla}>Descargar plantilla</Button>
+            <Button size="sm" variant="secondary" className="ac-btn" onClick={descargarPlantilla}><Download size={16} aria-hidden="true" />Descargar plantilla</Button>
           </div>
-          {parsed && parsed.avisos.map((a) => <p key={a} className="ac-import__warn">⚠️ {a}</p>)}
+          {parsed && parsed.avisos.map((a) => <p key={a} className="ac-import__warn"><TriangleAlert size={16} aria-hidden="true" />{a}</p>)}
           <label className="ac-field">
             <span>Agregar a un grupo (opcional)</span>
             <select value={grupoId} onChange={(e) => setGrupoId(e.target.value)}>
@@ -160,15 +166,15 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
       {paso === 'revisar' && preview && (
         <>
           <div className="ac-import__stats" aria-live="polite">
-            <span className="ac-chip ac-chip--ok">{preview.validas} nuevos</span>
-            <span className="ac-chip ac-chip--pending">{preview.existentes} ya existen</span>
-            <span className="ac-chip ac-chip--danger">{preview.conError} con error</span>
-            {preview.grupo && <span className="ac-chip">Grupo {preview.grupo.nombre}</span>}
+            <div className="ac-stat ac-stat--ok"><strong>{preview.validas}</strong><span>Nuevos</span></div>
+            <div className="ac-stat ac-stat--info"><strong>{preview.existentes}</strong><span>Ya existen</span></div>
+            <div className={`ac-stat${preview.conError ? ' ac-stat--danger' : ''}`}><strong>{preview.conError}</strong><span>Con error</span></div>
           </div>
+          {preview.grupo && <span className="ac-chip ac-chip--accent" style={{ alignSelf: 'flex-start' }}>Se agregarán al grupo {preview.grupo.nombre}</span>}
           {preview.existentes > 0 && (
-            <p className="ac-import__warn">Los que ya existen no se modifican{grupoId ? '; se agregarán al grupo elegido.' : '.'}</p>
+            <p className="ac-import__warn"><TriangleAlert size={16} aria-hidden="true" />Los que ya existen no se modifican{grupoId ? '; se agregarán al grupo elegido.' : '.'}</p>
           )}
-          <div className="ac-seg" role="group" aria-label="Filtrar filas">
+          <div className="ac-seg ac-seg--grid" role="group" aria-label="Filtrar filas">
             {([['error', `Con error (${preview.conError})`], ['existente', `Existentes (${preview.existentes})`], ['valida', `Válidas (${preview.validas})`], ['todas', 'Todas']] as Array<[Filtro, string]>).map(([k, label]) => (
               <button key={k} type="button" className="ac-seg__btn" aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{label}</button>
             ))}
@@ -180,9 +186,9 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
               return (
                 <li key={f.fila} className={`ac-item${f.estado === 'error' ? ' ac-item--critical' : ''}`}>
                   <div className="ac-item__main">
-                    <span className="ac-item__title">Fila {f.fila} · {p?.nombreCompleto || '(sin nombre)'}</span>
+                    <div className="ac-item__headline"><span className="ac-import__row-n">Fila {f.fila}</span><span className="ac-item__title">{p?.nombreCompleto || '(sin nombre)'}</span></div>
                     <span className="ac-item__meta">{p?.numeroDocumento || 'sin documento'}{p?.acudiente?.nombre ? ` · Acudiente: ${p.acudiente.nombre}` : ''}</span>
-                    {f.errores?.map((e) => <span key={e.campo + e.mensaje} className="ac-item__meta" style={{ color: 'var(--hz-danger)' }}>• {e.mensaje}</span>)}
+                    {f.errores?.map((e) => <span key={e.campo + e.mensaje} className="ac-item__error"><CircleAlert size={15} aria-hidden="true" />{e.mensaje}</span>)}
                     {f.mensaje && <span className="ac-item__meta">{f.mensaje}</span>}
                   </div>
                   <span className={`ac-chip ${f.estado === 'error' ? 'ac-chip--danger' : f.estado === 'existente' ? 'ac-chip--pending' : 'ac-chip--ok'}`}>
@@ -192,13 +198,13 @@ export default function BulkImportModal({ token, groups, onClose, onDone, notify
               )
             })}
           </ul>
-          {preview.conError > 0 && <p className="hz-note">Corrige las filas con error en tu Excel y vuelve a pegar la lista: los que ya se importaron aparecerán como “ya existen”.</p>}
+          {preview.conError > 0 && <p className="ac-note">Corrige las filas con error en tu Excel y vuelve a pegar la lista: los que ya se importaron aparecerán como “ya existen”.</p>}
         </>
       )}
 
       {paso === 'listo' && resultado && (
-        <div className="ac-state" role="status">
-          <span className="ac-state__icon" aria-hidden="true">✅</span>
+        <div className="ac-state ac-state--ok" role="status">
+          <span className="ac-state__icon" aria-hidden="true"><CircleCheck size={24} /></span>
           <p className="ac-state__title">{resultado.creados} alumno(s) creados</p>
           <p className="ac-state__text">
             {resultado.existentes} ya existían · {resultado.conError} con error
