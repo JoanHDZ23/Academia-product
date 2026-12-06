@@ -192,6 +192,7 @@ function AcademicManagement() {
           <PeopleTab
             token={token} isAdmin={isAdmin} docentes={docentes} estudiantes={estudiantes}
             reload={loadPeople} notify={notify} status={peopleStatus} loadError={peopleError}
+            groups={groups} reloadGroups={loadGroups}
           />
         )}
         {tab === 'asignaturas' && !isDocente && (

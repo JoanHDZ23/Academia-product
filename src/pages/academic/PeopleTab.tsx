@@ -1,16 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Modal } from '../../components'
-import { apiRequest, type AcademicPerson, type CompanyResponse } from '../../lib/api'
+import { apiRequest, type AcademicGroupResponse, type AcademicPerson, type CompanyResponse } from '../../lib/api'
+import BulkImportModal from './BulkImportModal'
 import PersonFormModal from './PersonFormModal'
 import { Skeleton, StateBlock, type ViewState } from './ui'
 
 // ── Pestaña: Personas (docentes y alumnos) ────────────────────────────────────
-export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify, status = 'ready', loadError }: {
+export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reload, notify, status = 'ready', loadError, groups = [], reloadGroups }: {
   token: string; isAdmin: boolean; docentes: AcademicPerson[]; estudiantes: AcademicPerson[]
   reload: () => Promise<void>; notify: (k: 'success' | 'error', m: string) => void
   /** Estado de la carga de personas (lo maneja AcademicPage). */
   status?: 'loading' | 'error' | 'ready'; loadError?: string | null
+  /** Para agregar los importados a un grupo (A3). */
+  groups?: AcademicGroupResponse[]; reloadGroups?: () => Promise<void>
 }) {
+  const [importing, setImporting] = useState(false)
   const [form, setForm] = useState<{ role: 'docente' | 'estudiante'; person: AcademicPerson | null } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AcademicPerson | null>(null)
   const [busy, setBusy] = useState(false)
@@ -83,8 +87,17 @@ export default function PeopleTab({ token, isAdmin, docentes, estudiantes, reloa
         onAdd={() => setForm({ role: 'estudiante', person: null })} onEdit={(p) => setForm({ role: 'estudiante', person: p })}
         onDelete={setDeleteTarget} onResetPin={(p) => void resetPin(p)}
         subtitle={(p) => [p.estudiante?.codigo ? `Código: ${p.estudiante.codigo}` : p.numeroDocumento, p.estudiante?.acudiente ? `Acudiente: ${p.estudiante.acudiente.nombre}` : ''].filter(Boolean).join(' · ')}
-        emptyText="Aún no hay alumnos. Agrégalos uno por uno o importa tu lista desde Excel."
+        emptyText="Aún no hay alumnos. Importa tu lista desde Excel o agrégalos uno por uno."
+        extraActions={isAdmin ? <Button size="sm" variant="secondary" data-testid="bulk-open" onClick={() => setImporting(true)}>Importar desde Excel</Button> : undefined}
       />
+
+      {importing && (
+        <BulkImportModal
+          token={token} groups={groups} notify={notify}
+          onClose={() => setImporting(false)}
+          onDone={async () => { await reload(); await reloadGroups?.() }}
+        />
+      )}
 
       {form && (
         <PersonFormModal
