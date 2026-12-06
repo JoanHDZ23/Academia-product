@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronRight, Search, SearchX, UsersRound } from 'lucide-react'
 import { Button } from '../../components'
 import {
   apiRequest, type AcademicGroupResponse, type AttendanceSummaryResponse, type AttendanceSummaryStudent, type StudentPercentResponse,
@@ -41,7 +42,7 @@ export default function SeguimientoAsistencia({ token, groups, online }: {
 
   return (
     <div data-state={state.status} data-testid="seg-panel-asistencia">
-      <div className="ac-toolbar" style={{ margin: '.5rem 0' }}>
+      <div className="ac-toolbar ac-toolbar--spaced ac-toolbar--filters">
         <label className="ac-field">
           <span>Grupo</span>
           <select value={groupId} onChange={(e) => setGroupId(e.target.value)} data-testid="seg-group">
@@ -56,31 +57,33 @@ export default function SeguimientoAsistencia({ token, groups, online }: {
           </select>
         </label>
         {alumnos.length > 12 && (
-          <label className="ac-field">
+          <label className="ac-field ac-field--search">
             <span>Buscar</span>
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o código" />
+            <span className="ac-search"><Search size={18} aria-hidden="true" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o código" /></span>
           </label>
         )}
       </div>
 
       {state.data && state.status !== 'missing' && (
-        <p className="ac-item__meta" style={{ margin: '0 0 .5rem' }}>
-          Límite de inasistencia: {state.data.maxInasistenciaPorcentaje}% · {enRiesgo} alumno(s) en riesgo o sobre el límite.
+        <p className="ac-note">
+          {/* TEXTO */}
+          Límite de inasistencia: <strong>{state.data.maxInasistenciaPorcentaje} %</strong>
+          {enRiesgo ? <> · <strong className="ac-text-warn">{enRiesgo === 1 ? '1 alumno' : `${enRiesgo} alumnos`} en riesgo o sobre el límite</strong></> : ' · Nadie en riesgo.'}
         </p>
       )}
 
       {state.status === 'loading' && !state.data && <Skeleton rows={5} />}
       {state.status === 'missing' && <MissingEndpoint />}
       {(state.status === 'error' || state.status === 'offline') && (
-        <StateBlock kind={state.status} icon={state.status === 'offline' ? '📡' : '⚠️'} title="No se pudo cargar la asistencia" text={state.error}
+        <StateBlock kind={state.status} title="No se pudo cargar la asistencia" text={state.error}
           action={<Button size="sm" variant="primary" disabled={!online} onClick={() => void load()}>Reintentar</Button>} />
       )}
-      {state.status === 'empty' && <StateBlock icon="👥" title="Sin alumnos en este grupo" text="Agrega alumnos al grupo para ver su asistencia." />}
+      {state.status === 'empty' && <StateBlock icon={<UsersRound size={22} />} title="Sin alumnos en este grupo" text="Agrega alumnos al grupo para ver su asistencia." />}
 
       {filtrados.length > 0 && state.status !== 'error' && state.status !== 'missing' && (
         <ul className="ac-list" aria-busy={state.status === 'loading'}>
           {filtrados.map((a) => (
-            <li key={a.userId} className="ac-item" data-testid="summary-row">
+            <li key={a.userId} className={`ac-item ac-summary${a.semaforo === 'excedido' ? ' ac-item--critical' : a.semaforo === 'riesgo' ? ' ac-item--warning' : ''}`} data-testid="summary-row">
               <div className="ac-item__main">
                 <span className="ac-item__title">{a.nombreCompleto ?? 'Alumno'}{a.codigo ? <small className="ac-item__meta"> · {a.codigo}</small> : null}</span>
                 <span className="ac-item__meta">
@@ -88,16 +91,16 @@ export default function SeguimientoAsistencia({ token, groups, online }: {
                   {a.excusasPendientes ? ` · ${a.excusasPendientes} excusa(s) por revisar` : ''}
                 </span>
               </div>
-              <div className="ac-item__actions">
-                <span className="ac-percent__value" style={{ fontSize: '1.2rem' }}>{fmtPct(a.porcentajeAsistencia)}</span>
+              <div className="ac-item__actions ac-summary__side">
+                <span className={`ac-pct ac-pct--${a.semaforo}`}>{fmtPct(a.porcentajeAsistencia)}</span>
                 <span className={`ac-semaforo ac-semaforo--${a.semaforo}`} data-testid="semaforo">{SEMAFORO_TEXTO[a.semaforo] ?? a.semaforo}</span>
-                <Button size="sm" variant="ghost" onClick={() => setDetalle(a)}>Ver detalle</Button>
+                <Button size="sm" variant="secondary" className="ac-btn ac-summary__more" aria-label={`Ver detalle de ${a.nombreCompleto ?? 'alumno'}`} onClick={() => setDetalle(a)}>Detalle<ChevronRight size={16} aria-hidden="true" /></Button>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {q && filtrados.length === 0 && alumnos.length > 0 && <StateBlock icon="🔎" title="Sin resultados" text={`Nadie coincide con "${q}".`} />}
+      {q && filtrados.length === 0 && alumnos.length > 0 && <StateBlock icon={<SearchX size={22} />} title="Sin resultados" text={`Nadie coincide con "${q}".`} />}
 
       {detalle && <DetalleAlumno token={token} alumno={detalle} from={rango.from} to={rango.to} dias={dias} groupId={groupId} onClose={() => setDetalle(null)} />}
     </div>
@@ -128,26 +131,46 @@ function DetalleAlumno({ token, alumno, from, to, dias, groupId, onClose }: {
         <span className="ac-percent__value">{fmtPct(alumno.porcentajeAsistencia)}</span>
         <span className={`ac-semaforo ac-semaforo--${alumno.semaforo}`}>{SEMAFORO_TEXTO[alumno.semaforo]}</span>
       </div>
-      <p className="ac-breakdown">
-        <span>Presente: {alumno.presentes}</span><span>Tarde: {alumno.tardanzas}</span>
-        <span>Justificado: {alumno.justificados}</span><span>Ausente: {alumno.ausentes}</span>
-      </p>
+      <Breakdown p={alumno.presentes} t={alumno.tardanzas} j={alumno.justificados} a={alumno.ausentes} />
       {alumno.acudiente?.nombre && <p className="ac-item__meta">Acudiente: {alumno.acudiente.nombre}</p>}
-      <h4 style={{ margin: '.75rem 0 .35rem' }}>Por asignatura</h4>
+      <h4 className="ac-subhead">Por asignatura</h4>
       {state.status === 'loading' && <Skeleton rows={3} />}
       {state.status === 'missing' && <MissingEndpoint />}
       {(state.status === 'error' || state.status === 'offline') && <StateBlock kind={state.status} title="No se pudo cargar el detalle" text={state.error} />}
-      {state.status === 'empty' && <StateBlock icon="📭" title="Aún no hay registros" />}
+      {state.status === 'empty' && <StateBlock title="Aún no hay registros" />}
       {d && d.porMateria.length > 0 && (
         <ul className="ac-list">
           {d.porMateria.map((m) => (
             <li key={m.subjectId} className="ac-item">
               <div className="ac-item__main"><span className="ac-item__title">{m.subjectNombre ?? 'Asignatura'}</span><span className="ac-item__meta">{m.total} clase(s)</span></div>
-              <strong>{fmtPct(m.porcentajeAsistencia)}</strong>
+              <strong className="ac-pct">{fmtPct(m.porcentajeAsistencia)}</strong>
             </li>
           ))}
         </ul>
       )}
     </Sheet>
+  )
+}
+
+/** Barra de distribución + leyenda (presente, tarde, justificado, ausente). Compartida con "Mi asistencia". */
+export function Breakdown({ p, t, j, a }: { p: number; t: number; j: number; a: number }) {
+  const total = p + t + j + a
+  const w = (n: number) => (total ? `${(n / total) * 100}%` : '0%')
+  return (
+    <>
+      {total > 0 && (
+        <div className="ac-meter" aria-hidden="true">
+          <span className="ac-meter__p" style={{ width: w(p) }} /><span className="ac-meter__t" style={{ width: w(t) }} />
+          <span className="ac-meter__j" style={{ width: w(j) }} /><span className="ac-meter__a" style={{ width: w(a) }} />
+        </div>
+      )}
+      {/* TEXTO */}
+      <ul className="ac-breakdown">
+        <li className="ac-breakdown__p">Presente <strong>{p}</strong></li>
+        <li className="ac-breakdown__t">Tarde <strong>{t}</strong></li>
+        <li className="ac-breakdown__j">Justificado <strong>{j}</strong></li>
+        <li className="ac-breakdown__a">Ausente <strong>{a}</strong></li>
+      </ul>
+    </>
   )
 }

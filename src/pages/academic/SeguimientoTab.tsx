@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Activity, BellRing, ChartPie, CircleCheck, FileText, ScanFace, type LucideIcon } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '../../components'
 import {
@@ -13,11 +14,12 @@ import { fmtFechaLarga, type Notify } from './shared'
 import { OfflineBanner, Sheet, Skeleton, StateBlock, useOnline, WhatsAppLink } from './ui'
 
 type Seccion = 'alertas' | 'excusas' | 'asistencia' | 'ingresos'
-const SECCIONES: Array<{ id: Seccion; label: string }> = [
-  { id: 'alertas', label: 'Alertas' },
-  { id: 'excusas', label: 'Excusas' },
-  { id: 'asistencia', label: 'Asistencia' },
-  { id: 'ingresos', label: 'Ingresos por validar' },
+// TEXTO: "Por validar" = ingresos con rostro que el sistema no pudo comprobar.
+const SECCIONES: Array<{ id: Seccion; label: string; icon: LucideIcon }> = [
+  { id: 'alertas', label: 'Alertas', icon: BellRing },
+  { id: 'excusas', label: 'Excusas', icon: FileText },
+  { id: 'asistencia', label: 'Asistencia', icon: ChartPie },
+  { id: 'ingresos', label: 'Por validar', icon: ScanFace },
 ]
 
 const hora = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '')
@@ -87,17 +89,22 @@ export default function SeguimientoTab({ token, role, groups, notify }: {
   return (
     <section className="academic-card ac-view" data-testid="seguimiento">
       <div className="academic-card__head">
-        <h3>📊 Seguimiento</h3>
+        <h3><Activity size={20} aria-hidden="true" />Seguimiento</h3>
       </div>
       {!online && <OfflineBanner>Las acciones quedan deshabilitadas hasta que vuelva la red.</OfflineBanner>}
 
-      <div ref={segRef} className="ac-seg" role="tablist" aria-label="Secciones de seguimiento">
-        {SECCIONES.map((x) => (
-          <button key={x.id} type="button" role="tab" className="ac-seg__btn" aria-selected={seccion === x.id}
-            data-testid={`seg-${x.id}`} onClick={() => setSeccion(x.id)}>
-            {x.label}{contador[x.id] ? <span className="ac-count">{contador[x.id]}</span> : null}
-          </button>
-        ))}
+      <div ref={segRef} className="ac-seg ac-seg--grid" role="tablist" aria-label="Secciones de seguimiento">
+        {SECCIONES.map((x) => {
+          const Ico = x.icon
+          const n = contador[x.id]
+          return (
+            <button key={x.id} type="button" role="tab" className="ac-seg__btn" aria-selected={seccion === x.id}
+              data-testid={`seg-${x.id}`} onClick={() => setSeccion(x.id)}>
+              <Ico size={17} aria-hidden="true" /><span className="ac-seg__label">{x.label}</span>
+              {n ? <span className={`ac-count${x.id === 'alertas' ? ' ac-count--danger' : x.id === 'excusas' ? ' ac-count--accent' : ''}`}>{n}<span className="ac-sr"> pendientes</span></span> : null}
+            </button>
+          )
+        })}
       </div>
 
       {seccion === 'alertas' && (
@@ -137,10 +144,10 @@ function AlertasSection({ state, token, online, esCoordinacion, notify, reload, 
       {state.status === 'loading' && <Skeleton rows={3} card />}
       {state.status === 'missing' && <MissingEndpoint />}
       {(state.status === 'error' || state.status === 'offline') && state.data.length === 0 && (
-        <StateBlock kind={state.status} icon={state.status === 'offline' ? '📡' : '⚠️'} title="No se pudieron cargar las alertas" text={state.error}
+        <StateBlock kind={state.status} title="No se pudieron cargar las alertas" text={state.error}
           action={<Button size="sm" variant="primary" onClick={() => void reload()}>Reintentar</Button>} />
       )}
-      {state.status === 'empty' && <StateBlock icon="✅" title="Sin alertas abiertas" text="Aquí aparecen los alumnos con faltas seguidas." />}
+      {state.status === 'empty' && <StateBlock icon={<CircleCheck size={22} />} title="Sin alertas abiertas" text="Aquí aparecen los alumnos con faltas seguidas. Todo en orden por ahora." />}
       {state.data.length > 0 && (
         <ul className="ac-list">
           {state.data.map((a) => {
@@ -149,17 +156,18 @@ function AlertasSection({ state, token, online, esCoordinacion, notify, reload, 
             return (
               <li key={a.id} className={`ac-item ac-item--${a.nivel}`} data-testid="alert-row">
                 <div className="ac-item__main">
-                  <span className="ac-item__title">
-                    {a.usuarioAfectadoNombre} {!a.leida && <span className="ac-chip ac-chip--pending">Nueva</span>}
+                  <div className="ac-item__headline">
+                    <span className="ac-item__title">{a.usuarioAfectadoNombre}</span>
                     {a.nivel === 'critical' && <span className="ac-chip ac-chip--danger">Urgente</span>}
-                  </span>
-                  <span className="ac-item__meta">{a.mensaje}</span>
+                    {!a.leida && <span className="ac-chip ac-chip--pending">Nueva</span>}
+                  </div>
+                  <span className="ac-item__text">{a.mensaje}</span>
                   <span className="ac-item__meta">
                     {[a.subjectNombre, faltas ? `${faltas} faltas seguidas` : null, a.detalles?.ultimaFecha ? `última: ${fmtFechaLarga(String(a.detalles.ultimaFecha))}` : null].filter(Boolean).join(' · ')}
                   </span>
                   {esAlumno && a.acudiente?.nombre && <span className="ac-item__meta">Acudiente: {a.acudiente.nombre}{a.acudiente.parentesco ? ` (${a.acudiente.parentesco})` : ''}</span>}
                 </div>
-                <div className="ac-item__actions">
+                <div className="ac-item__actions ac-item__actions--stack">
                   {esAlumno && (
                     <WhatsAppLink phone={a.acudiente?.telefono} onEdit={onEditPeople}
                       text={textoAlerta({ acudiente: a.acudiente?.nombre, institucion: inst, alumno: a.usuarioAfectadoNombre, faltas })} />
@@ -170,7 +178,7 @@ function AlertasSection({ state, token, online, esCoordinacion, notify, reload, 
                     </Button>
                   )}
                   {esCoordinacion && (
-                    <Button size="sm" variant="ghost" disabled={!online || busy === a.id} onClick={() => void patch(a, { resuelta: true, leida: true }, 'Alerta resuelta.')}>
+                    <Button size="sm" variant="secondary" disabled={!online || busy === a.id} onClick={() => void patch(a, { resuelta: true, leida: true }, 'Alerta resuelta.')}>
                       Resolver
                     </Button>
                   )}
@@ -195,32 +203,33 @@ function ExcusasSection({ state, token, online, role, notify, reload, verTodas, 
 
   return (
     <div data-state={state.status} data-testid="seg-panel-excusas">
-      <div className="ac-toolbar" style={{ margin: '.5rem 0' }}>
-        <label className="ac-checks"><span><input type="checkbox" checked={verTodas} onChange={(e) => setVerTodas(e.target.checked)} /> Ver también las revisadas</span></label>
+      <div className="ac-toolbar ac-toolbar--spaced">
+        <label className="ac-check ac-check--bare"><input type="checkbox" checked={verTodas} onChange={(e) => setVerTodas(e.target.checked)} /> Ver también las revisadas</label>
       </div>
       {state.status === 'loading' && <Skeleton rows={3} card />}
       {state.status === 'missing' && <MissingEndpoint />}
       {(state.status === 'error' || state.status === 'offline') && state.data.length === 0 && (
-        <StateBlock kind={state.status} icon={state.status === 'offline' ? '📡' : '⚠️'} title="No se pudieron cargar las excusas" text={state.error}
+        <StateBlock kind={state.status} title="No se pudieron cargar las excusas" text={state.error}
           action={<Button size="sm" variant="primary" onClick={() => void reload()}>Reintentar</Button>} />
       )}
-      {state.status === 'empty' && <StateBlock icon="📄" title={verTodas ? 'No hay excusas' : 'No hay excusas por revisar'} text="Los alumnos envían sus excusas desde su inicio." />}
+      {state.status === 'empty' && <StateBlock icon={<FileText size={22} />} title={verTodas ? 'No hay excusas' : 'No hay excusas por revisar'} text="Los alumnos envían sus excusas desde su inicio." />}
       {state.data.length > 0 && (
         <ul className="ac-list">
           {state.data.map((j) => (
-            <li key={j.id} className="ac-item" data-testid="excuse-row">
+            <li key={j.id} className={`ac-item${j.estado === 'pendiente' ? ' ac-item--info' : ''}`} data-testid="excuse-row">
               <div className="ac-item__main">
-                <span className="ac-item__title">
-                  {j.solicitanteNombre} <span className="ac-chip">{TIPO_EXCUSA[j.tipo] ?? j.tipo}</span>{' '}
+                <div className="ac-item__headline">
+                  <span className="ac-item__title">{j.solicitanteNombre}</span>
+                  <span className="ac-chip">{TIPO_EXCUSA[j.tipo] ?? j.tipo}</span>
                   {j.estado !== 'pendiente' && <span className={`ac-chip ${j.estado === 'aprobada' ? 'ac-chip--ok' : 'ac-chip--danger'}`}>{j.estado === 'aprobada' ? 'Aprobada' : 'Rechazada'}</span>}
-                </span>
+                </div>
                 <span className="ac-item__meta">{j.fechasAfectadas.map((f) => fmtFechaLarga(f)).join(' · ')}</span>
-                <span className="ac-item__meta" style={{ whiteSpace: 'pre-wrap' }}>{j.motivo}</span>
-                {j.documentoUrl && <a className="hz-link" href={j.documentoUrl} target="_blank" rel="noreferrer noopener">Ver soporte</a>}
+                <span className="ac-item__text" style={{ whiteSpace: 'pre-wrap' }}>{j.motivo}</span>
+                {j.documentoUrl && <a className="ac-linkbtn" href={j.documentoUrl} target="_blank" rel="noreferrer noopener"><FileText size={15} aria-hidden="true" style={{ marginRight: '.3rem' }} />Ver soporte</a>}
                 {j.respuesta && <span className="ac-item__meta">Respuesta: {j.respuesta}{j.revisadoPorNombre ? ` — ${j.revisadoPorNombre}` : ''}</span>}
               </div>
               {puede(j) && (
-                <div className="ac-item__actions">
+                <div className="ac-item__actions ac-item__actions--stack">
                   <Button size="sm" variant="primary" disabled={!online} data-testid="excuse-approve" onClick={() => setRevisando({ j, estado: 'aprobada' })}>Aprobar</Button>
                   <Button size="sm" variant="secondary" disabled={!online} onClick={() => setRevisando({ j, estado: 'rechazada' })}>Rechazar</Button>
                 </div>
@@ -268,8 +277,8 @@ function RevisarExcusa({ token, j, estado, notify, onClose, onDone }: {
       </>}>
       <div className="ac-form">
         {aprobar && (
-          <label className="ac-checks ac-field--full">
-            <span><input type="checkbox" checked={aplicar} onChange={(e) => setAplicar(e.target.checked)} /> Cambiar a "justificado" las faltas de esas clases</span>
+          <label className="ac-check ac-field--full">
+            <input type="checkbox" checked={aplicar} onChange={(e) => setAplicar(e.target.checked)} /> Cambiar a “justificado” las faltas de esas clases
           </label>
         )}
         <label className="ac-field ac-field--full">
@@ -306,18 +315,22 @@ function IngresosSection({ state, token, online, notify, reload }: {
 
   return (
     <div data-state={state.status} data-testid="seg-panel-ingresos">
-      <p className="ac-item__meta" style={{ margin: '.5rem 0' }}>Marcaciones con rostro que el sistema no pudo comprobar. Revisa que el alumno estuvo en clase.</p>
+      {/* TEXTO */}
+      <p className="ac-note" style={{ marginTop: '.75rem' }}>Ingresos con rostro que el sistema no pudo comprobar. Confirma que el alumno estuvo en clase.</p>
       {state.status === 'loading' && <Skeleton rows={3} card />}
       {state.status === 'missing' && <MissingEndpoint />}
       {(state.status === 'error' || state.status === 'offline') && state.data.length === 0 && (
-        <StateBlock kind={state.status} icon={state.status === 'offline' ? '📡' : '⚠️'} title="No se pudieron cargar los ingresos" text={state.error}
+        <StateBlock kind={state.status} title="No se pudieron cargar los ingresos" text={state.error}
           action={<Button size="sm" variant="primary" onClick={() => void reload()}>Reintentar</Button>} />
       )}
-      {state.status === 'empty' && <StateBlock icon="✅" title="Nada por validar" text="Últimos 30 días." />}
+      {state.status === 'empty' && <StateBlock icon={<CircleCheck size={22} />} title="Nada por validar" text="No hay ingresos pendientes en los últimos 30 días." />}
       {state.data.map((s) => (
-        <div key={s.sessionId} className="academic-day-detail" data-testid="checkin-session">
+        <div key={s.sessionId} className="ac-card ac-checkin" data-testid="checkin-session">
           <div className="ac-card__head">
-            <h4 style={{ margin: 0 }}>{s.subjectNombre ?? 'Clase'} · {s.academicGroupNombre} <small className="ac-item__meta">{fmtFechaLarga(s.fecha)} {s.horaInicio}</small></h4>
+            <div>
+              <h4 className="ac-card__title">{s.subjectNombre ?? 'Clase'} · {s.academicGroupNombre}</h4>
+              <span className="ac-item__meta">{fmtFechaLarga(s.fecha)} · {s.horaInicio}</span>
+            </div>
             <Button size="sm" variant="primary" disabled={!online || busy === s.sessionId} onClick={() => void todos(s.sessionId)}>Validar todos ({s.registros.length})</Button>
           </div>
           <ul className="ac-list">
@@ -325,7 +338,7 @@ function IngresosSection({ state, token, online, notify, reload }: {
               <li key={r.attendanceId} className="ac-item" data-testid="checkin-row">
                 <div className="ac-item__main">
                   <span className="ac-item__title">{r.estudianteNombre}</span>
-                  <span className="ac-item__meta">{r.metodo === 'biometrico_facial' ? 'Rostro' : r.metodo === 'qr' ? 'QR' : (r.metodo ?? '')} {hora(r.horaIngreso)}</span>
+                  <span className="ac-item__meta">{r.metodo === 'biometrico_facial' ? 'Rostro' : r.metodo === 'qr' ? 'QR' : (r.metodo ?? '')} · {hora(r.horaIngreso)}</span>
                 </div>
                 <div className="ac-item__actions">
                   <Button size="sm" variant="secondary" disabled={!online || busy === r.attendanceId} onClick={() => void uno(r.attendanceId, 'validado')}>Validar</Button>
