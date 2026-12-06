@@ -24,6 +24,8 @@
 .ac-banner--offline { background: var(--clr-amber-light); border-color: #fcd34d; color: #92400e; }
 .ac-banner--pending { background: var(--hz-primary-bg); border-color: #bfdbfe; color: #1e3a8a; }
 .ac-banner--error { background: var(--clr-red-light); border-color: #fca5a5; color: #991b1b; }
+.ac-banner--ok { background: #ecfdf5; border-color: #86efac; color: #065f46; }
+.ac-link-btn { background: none; border: 0; padding: .35rem 0; color: var(--hz-primary, #2563eb); text-decoration: underline; font: inherit; cursor: pointer; min-height: 44px; }
 .ac-banner__action { margin-left: auto; }
 
 /* ── Chips, contadores, semáforo ────────────────────────────────────────────── */

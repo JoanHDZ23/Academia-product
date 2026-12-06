@@ -6,6 +6,7 @@ import { RequireAuth } from './layouts/RequireAuth'
 import AcademicPage from './pages/AcademicPage'
 import DashboardHomePage from './pages/DashboardHomePage'
 import LoginPage from './pages/LoginPage'
+import MarcarPage from './pages/MarcarPage'
 import MemberInvitationPage from './pages/MemberInvitationPage'
 import RegisterInstitutionPage from './pages/RegisterInstitutionPage'
 import RootPanelPage from './pages/RootPanelPage'
@@ -30,6 +31,8 @@ export const router = createBrowserRouter([
     path: '/root-panel',
     element: <RootPanelPage />,
   },
+  // QR de asistencia leído con la cámara del sistema (A2).
+  { path: '/dashboard/marcar', element: <MarcarPage /> },
   {
     path: '/dashboard',
     element: (

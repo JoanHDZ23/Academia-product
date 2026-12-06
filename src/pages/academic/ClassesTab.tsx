@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '../../components'
 import { apiRequest, errorMessage, type ClassSessionResponse } from '../../lib/api'
 import { pendingSessions, QUEUE_EVENT } from '../../lib/attendance-queue'
+import { loadInstitutionSettings } from '../../lib/settings'
 import AttendanceSheet from './AttendanceSheet'
+
+// El QR (y su librería) solo se descarga cuando el docente lo abre.
+const QrProjector = lazy(() => import('./QrProjector'))
 import { MESES, fmtFechaLarga, type Notify } from './shared'
 import { Skeleton, StateBlock, useOnline, type ViewState } from './ui'
 
@@ -37,6 +41,10 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [sheet, setSheet] = useState<ClassSessionResponse | null>(null)
+  const [qrSession, setQrSession] = useState<ClassSessionResponse | null>(null)
+  // QR habilitado salvo que la institución lo desactive (A2).
+  const [qrEnabled, setQrEnabled] = useState(true)
+  useEffect(() => { void loadInstitutionSettings(token).then((st) => setQrEnabled(st.habilitarQrDinamico !== false)) }, [token])
   // En móvil el calendario mensual queda plegado por defecto.
   const [calOpen, setCalOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia?.('(max-width: 640px)').matches)
 
@@ -190,6 +198,9 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
                     {pendingChip(s)}
                   </div>
                   <div className="ac-item__actions">
+                    {qrEnabled && s.estado !== 'finalizada' && online && (
+                      <Button size="sm" variant="secondary" data-testid="open-qr" onClick={() => setQrSession(s)}>Mostrar QR</Button>
+                    )}
                     <Button size="sm" variant="primary" data-testid="open-attendance" onClick={() => setSheet(s)}>Pasar lista</Button>
                   </div>
                 </li>
@@ -284,6 +295,13 @@ export default function ClassesTab({ token, notify, onChange, userId, companyId 
           )}
         </div>
       </details>
+
+      {qrSession && (
+        <Suspense fallback={<div className="ac-qr" data-state="loading"><p className="ac-qr__meta">Cargando el QR…</p></div>}>
+          <QrProjector token={token} session={qrSession}
+            onClose={() => { const s = qrSession; setQrSession(null); void loadMonth(); setSheet(s) }} />
+        </Suspense>
+      )}
 
       {sheet && (
         <AttendanceSheet
