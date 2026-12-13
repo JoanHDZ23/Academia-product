@@ -1,3 +1,4 @@
+import { parseAccessLevel, setAccessLevel } from '../lib/access-level'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, CalendarClock, Loader2, LogIn } from 'lucide-react'
@@ -33,6 +34,7 @@ export default function LoginPage() {
   useEffect(() => { if (step !== 'document') pinRef.current?.focus() }, [step])
 
   const finish = (r: LoginResponse) => {
+    setAccessLevel(parseAccessLevel(r.accessLevel))
     setCurrentToken(r.token)
     setCurrentUser({
       id: r.user.id,

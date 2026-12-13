@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom'
+import { ReadOnlyBanner } from '../components/ReadOnlyBanner'
 
 /**
  * Dentro de turnos: sin encabezado propio (lo pone turnos), con el mismo fondo
@@ -7,6 +8,7 @@ import { Outlet } from 'react-router-dom'
 export function EmbedLayout() {
   return (
     <div className="hz-app">
+      <ReadOnlyBanner />
       <main className="hz-main" style={{ paddingBottom: '1.5rem' }}>
         <Outlet />
       </main>

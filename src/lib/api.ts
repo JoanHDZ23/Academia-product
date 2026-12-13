@@ -1,4 +1,5 @@
 import { failoverFetch } from './backend-failover'
+import { READ_ONLY_MESSAGE, getAccessLevel, setAccessLevel, shouldBlockWrite } from './access-level'
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://ommex-backend.onrender.com/academia/api'
 
@@ -30,6 +31,8 @@ export type LoginResponse = {
     allowedModules: string[]
     permissionLevels?: Record<string, 'view' | 'edit' | 'full'>
   }
+  /** Nivel de acceso a Horarios; ausente en servidores anteriores (= edición). */
+  accessLevel?: 'view' | 'edit' | 'full'
 }
 
 export type EmbedLoginResponse = LoginResponse & {
@@ -473,6 +476,10 @@ export type LoginStepResponse =
   | { step: 'create-pin'; nombre?: string }
 
 export async function apiRequest<T>(path: string, options: ApiOptions = {}) {
+  // Solo lectura: se bloquea antes de enviar (y antes de cualquier cola sin conexión).
+  if (shouldBlockWrite(getAccessLevel(), options.method ?? 'GET', path)) {
+    throw new ApiError(READ_ONLY_MESSAGE, 403, 'READ_ONLY')
+  }
   let response: Response
   // failoverFetch: Render principal; si no responde, el alternativo.
   const doFetch = () => failoverFetch(`${API_BASE_URL}${path}`, {
@@ -507,6 +514,8 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}) {
     } catch {
       message = response.statusText || message
     }
+    // El administrador cambió los permisos con la sesión abierta.
+    if (response.status === 403 && code === 'READ_ONLY') { setAccessLevel('view'); message = READ_ONLY_MESSAGE }
     // En el ingreso un 401 es "documento o PIN incorrecto", no una sesión vencida.
     if (response.status === 401 && options.token) dispatchSessionExpired()
     throw new ApiError(message, response.status, code)

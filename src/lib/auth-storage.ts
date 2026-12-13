@@ -81,6 +81,7 @@ export function clearCurrentUser() {
   window.localStorage.removeItem(CURRENT_USER_KEY)
   window.localStorage.removeItem(CURRENT_TOKEN_KEY)
   window.localStorage.removeItem(OFFLINE_SESSION_KEY)
+  window.localStorage.removeItem('ommex_academia_access_level')
   window.localStorage.removeItem(SESSION_VERSION_KEY)
 }
 

@@ -1,3 +1,4 @@
+import { ReadOnlyBanner } from '../components/ReadOnlyBanner'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { CalendarClock, ClipboardList, Home, LogOut } from 'lucide-react'
@@ -75,6 +76,7 @@ export function DashboardLayout() {
 
   return (
     <div className="hz-app">
+      <ReadOnlyBanner />
       <header className="hz-header">
         <div className="hz-header__inner">
           <NavLink to="/dashboard" className="hz-brand" aria-label="Horarios — inicio">
