@@ -36,9 +36,24 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     setEmbedState('loading')
     void (async () => {
       try {
-        const turnosToken = await requestTurnosToken()
-        if (!turnosToken) throw new Error('No se recibió la sesión de turnos. Recarga turnos (Ctrl + Shift + R) para cargar su última versión y vuelve a abrir Horarios.')
-        const res = await apiRequest<EmbedLoginResponse>('/auth/embed', { method: 'POST', body: { turnosToken } })
+        // Dentro de Klock nunca se pide documento ni PIN: se usa la sesión de
+        // Klock. Si algo falla (Klock aún cargando, servidor despertando) se
+        // reintenta solo antes de mostrar un error.
+        let res: EmbedLoginResponse | null = null
+        let lastErr: unknown = null
+        for (let attempt = 0; attempt < 3 && !res; attempt++) {
+          if (attempt) await new Promise((r) => setTimeout(r, 1500 * attempt))
+          try {
+            const turnosToken = await requestTurnosToken()
+            if (!turnosToken) throw new Error('No se recibió la sesión de Klock. Recarga Klock (Ctrl + Shift + R) y vuelve a abrir Horarios.')
+            res = await apiRequest<EmbedLoginResponse>('/auth/embed', { method: 'POST', body: { turnosToken } })
+          } catch (e) {
+            lastErr = e
+            // Sin permiso o sesión de Klock vencida: reintentar no cambia nada.
+            if (e instanceof ApiError && (e.code === 'MODULE_DENIED' || e.status === 401 || e.status === 403)) break
+          }
+        }
+        if (!res) throw lastErr ?? new Error('No fue posible abrir Horarios.')
         clearCurrentUser()
         setAccessLevel(parseAccessLevel(res.accessLevel))
         setCurrentToken(res.token)
@@ -92,8 +107,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
               Reintentar
             </button>
             <p style={{ fontSize: '0.8rem', marginTop: '0.75rem' }}>
-              O ingresa con tu documento y PIN:{' '}
-              <a className="hz-link" href={`${window.location.origin}/login`} target="_blank" rel="noreferrer">abrir Horarios</a>
+              Dentro de Klock no se pide documento ni PIN. Si persiste, recarga Klock.
             </p>
           </div>
         ) : <p>Abriendo Horarios…</p>}
