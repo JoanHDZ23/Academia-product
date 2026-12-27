@@ -1002,6 +1002,9 @@ function SedesTab({ token, isAdmin, locations, reload, notify }: {
         <h3>📍 Sedes <span className="academic-count">{locations.length}</span></h3>
         {isAdmin && <Button size="sm" variant="primary" onClick={() => setShowModal(true)}>+ Nueva sede</Button>}
       </div>
+      <p className="academic-hint" style={{ margin: '0 0 0.75rem', fontSize: '0.8rem', opacity: 0.8 }}>
+        Si tu institución usa Klock, estas sedes son las mismas de Klock (Configuración → Sedes): un cambio en cualquiera de los dos se ve en ambos.
+      </p>
       {locations.length === 0 ? (
         <p className="academic-empty">Aún no hay sedes. Registra una para asignarla a los grupos y validar el ingreso de los alumnos.</p>
       ) : (
