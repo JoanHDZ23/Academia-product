@@ -1,3 +1,4 @@
+import BoardTab from './academic/BoardTab'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, CalendarCheck, CircleCheck, Clock, Laptop, Lock, MapPin, QrCode, ScanFace, UserRound, Users, WifiOff } from 'lucide-react'
 import { Button } from '../components'
@@ -255,6 +256,9 @@ export default function StudentHome() {
           ))}
         </section>
       )}
+
+      {/* Tablero de mis grupos (avisos, tareas y material de los docentes) */}
+      <BoardTab token={token} role="estudiante" notify={(_k, m) => console.warn('[tablero]', m)} compact />
 
       {/* A4: Mi asistencia y Mis excusas */}
       {user?.id && <MyAttendanceCard token={token} userId={user.id} />}

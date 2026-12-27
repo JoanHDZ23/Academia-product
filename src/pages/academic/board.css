@@ -1,0 +1,47 @@
+/* Tablero de publicaciones por grupo */
+.board { border: 1px solid var(--clr-border); border-radius: .9rem; padding: 1rem; background: var(--clr-surface, #fff); display: flex; flex-direction: column; gap: .75rem; }
+.board--compact { padding: .9rem; }
+.board__head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.board__head h3 { font-size: 1rem; margin: 0; display: flex; align-items: center; gap: .5rem; color: var(--clr-text); }
+.board__tools { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.board__select { min-height: 40px; border: 1px solid var(--clr-border); border-radius: .6rem; padding: 0 .6rem; background: var(--clr-surface, #fff); color: var(--clr-text); max-width: 60vw; }
+.board__link { background: none; border: 0; padding: 0; color: var(--clr-purple-mid, #7c3aed); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; text-decoration: none; font-size: .85rem; }
+.board__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
+
+.board-post { border: 1px solid var(--clr-border); border-left: 4px solid var(--board-accent, #7c3aed); border-radius: .75rem; padding: .75rem .85rem; display: flex; flex-direction: column; gap: .35rem; background: var(--clr-bg, transparent); }
+.board-post.is-pinned { box-shadow: 0 0 0 1px var(--board-accent, #7c3aed) inset; }
+.board-post--aviso { --board-accent: #7c3aed; }
+.board-post--tarea { --board-accent: #ea580c; }
+.board-post--material { --board-accent: #0284c7; }
+.board-post--cambio-horario { --board-accent: #db2777; }
+.board-post__meta { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.board-post__group { font-size: .75rem; color: var(--clr-text-3); }
+.board-post__title { margin: 0; font-size: .98rem; color: var(--clr-text); }
+.board-post__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; color: var(--clr-text-2); line-height: 1.45; }
+.board-post__extra { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
+.board-post__foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.board-post__foot small { color: var(--clr-text-3); font-size: .75rem; }
+.board-post__actions { display: inline-flex; gap: .15rem; }
+
+.board-chip { display: inline-flex; align-items: center; font-size: .72rem; font-weight: 600; border-radius: 999px; padding: .15rem .55rem; border: 1px solid transparent; background: color-mix(in srgb, var(--chip, #7c3aed) 14%, transparent); color: var(--chip, #7c3aed); }
+.board-chip--aviso { --chip: #7c3aed; }
+.board-chip--tarea { --chip: #ea580c; }
+.board-chip--material { --chip: #0284c7; }
+.board-chip--cambio-horario { --chip: #db2777; }
+button.board-chip { min-height: 36px; padding: 0 .8rem; cursor: pointer; font-size: .8rem; }
+button.board-chip.is-on { background: var(--chip); color: #fff; }
+
+.board-pin { display: inline-flex; align-items: center; gap: .2rem; font-size: .72rem; color: var(--clr-text-2); }
+.board-due { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; font-weight: 600; color: #c2410c; }
+.board-due.is-late { color: var(--clr-red, #dc2626); }
+.board-icon { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: .5rem; border: 0; background: none; color: var(--clr-text-2); cursor: pointer; }
+.board-icon:hover { background: var(--clr-purple-light, #ede9fe); color: var(--clr-purple-mid, #7c3aed); }
+.board-icon--danger:hover { background: var(--clr-red-light, #fee2e2); color: var(--clr-red, #dc2626); }
+
+.board-form { display: flex; flex-direction: column; gap: .75rem; }
+.board-form label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; color: var(--clr-text-2); }
+.board-form input, .board-form select, .board-form textarea { font: inherit; color: var(--clr-text); background: var(--clr-surface, #fff); border: 1px solid var(--clr-border); border-radius: .6rem; padding: .55rem .7rem; min-height: 42px; }
+.board-form textarea { resize: vertical; }
+.board-form__tipos { display: flex; gap: .4rem; flex-wrap: wrap; }
+.board-form .board-form__check { flex-direction: row; align-items: center; gap: .5rem; }
+.board-form__check input { min-height: auto; width: 18px; height: 18px; }

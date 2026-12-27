@@ -524,3 +524,24 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}) {
   if (response.status === 204) return null as T
   return (await response.json()) as T
 }
+
+/** Tablero de publicaciones por grupo (GET/POST/PATCH/DELETE /board). */
+export type BoardPostTipo = 'aviso' | 'tarea' | 'material' | 'cambio-horario'
+export type BoardPostResponse = {
+  id: string
+  groupId: string
+  groupNombre: string
+  tipo: BoardPostTipo
+  titulo: string
+  contenido: string
+  enlace?: string
+  fechaLimite?: string
+  fijado: boolean
+  autorId: string
+  autorNombre: string
+  autorRole: string
+  createdAt: string
+  updatedAt: string
+  puedeEditar: boolean
+  puedeFijar: boolean
+}

@@ -1,10 +1,12 @@
-import { Activity, Bell, BookOpen, CalendarDays, ClipboardCheck, MapPin, School, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Bell, BookOpen, CalendarDays, ClipboardCheck, MapPin, Megaphone, School, Users, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { Button, CustomForm, Modal, type CustomFormField, type CustomFormValues } from '../components'
 import { apiRequest, type AcademicGroupResponse, type AcademicGroupTeacher, type AcademicNotification, type AcademicPerson, type ClassSessionResponse, type DiaSemana, type HorarioFranja, type LocationResponse, type SubjectResponse } from '../lib/api'
 import { getCurrentToken, getCurrentUser } from '../lib/auth-storage'
 import SeguimientoTab from './academic/SeguimientoTab'
+import BoardTab from './academic/BoardTab'
+import { isEmbedded } from '../lib/embed-context'
 import ClassesTab from './academic/ClassesTab'
 import { useQueueFlush } from './academic/useQueueFlush'
 import PeopleTab from './academic/PeopleTab'
@@ -12,16 +14,16 @@ import { DIAS, type Feedback } from './academic/shared'
 
 // ── Pestañas (en la URL: ?tab=…) ──────────────────────────────────────────────
 // Los valores son estables y se pueden enlazar desde el inicio o las alertas.
-type Tab = 'clases' | 'seguimiento' | 'personas' | 'grupos' | 'horarios' | 'asignaturas' | 'sedes' | 'salones'
+type Tab = 'clases' | 'tablero' | 'seguimiento' | 'personas' | 'grupos' | 'horarios' | 'asignaturas' | 'sedes' | 'salones'
 
 /** Alias de las pestañas anteriores (enlaces viejos). */
 const TAB_ALIAS: Record<string, Tab> = { misclases: 'clases', misgrupos: 'salones' }
 
 function tabsForRole(role: string | undefined): Tab[] {
-  if (role === 'docente') return ['clases', 'seguimiento', 'salones']
-  if (role === 'admin') return ['clases', 'seguimiento', 'personas', 'grupos', 'horarios', 'asignaturas', 'sedes']
+  if (role === 'docente') return ['clases', 'tablero', 'seguimiento', 'salones']
+  if (role === 'admin') return ['clases', 'tablero', 'seguimiento', 'personas', 'grupos', 'horarios', 'asignaturas', 'sedes']
   // Coordinación: no confirma listas (el backend no se lo permite), sí hace seguimiento.
-  return ['seguimiento', 'personas', 'grupos', 'horarios', 'asignaturas', 'sedes']
+  return ['seguimiento', 'tablero', 'personas', 'grupos', 'horarios', 'asignaturas', 'sedes']
 }
 
 
@@ -29,13 +31,28 @@ function tabsForRole(role: string | undefined): Tab[] {
 export default function AcademicPage() {
   const user = getCurrentUser()
   // Los alumnos solo ven su inicio (sus clases y su asistencia).
-  if (user?.role === 'estudiante') return <Navigate to="/dashboard" replace />
+  // Dentro de Klock la única ruta es esta: el alumno ve el tablero de sus grupos
+  // (redirigir a /dashboard aquí sería un ciclo).
+  if (user?.role === 'estudiante') return isEmbedded() ? <StudentBoard /> : <Navigate to="/dashboard" replace />
   return <AcademicManagement />
+}
+
+/** Alumno dentro de Klock: el tablero de sus grupos. */
+function StudentBoard() {
+  const [msg, setMsg] = useState<Feedback>(null)
+  const notify = useCallback((kind: 'success' | 'error', message: string) => { setMsg({ kind, message }); setTimeout(() => setMsg(null), 4000) }, [])
+  return (
+    <div className="academic">
+      {msg && <div className={`feedback-banner feedback-banner--${msg.kind}`} role="status"><span>{msg.message}</span></div>}
+      <BoardTab token={getCurrentToken() ?? ''} role="estudiante" notify={notify} compact />
+    </div>
+  )
 }
 
 // Nombres e íconos de las pestañas (lucide-react, como el resto de Klock).
 const TAB_LABEL: Record<Tab, string> = {
   clases: 'Mis clases',
+  tablero: 'Tablero',
   seguimiento: 'Seguimiento',
   personas: 'Personas',
   grupos: 'Grupos',
@@ -46,6 +63,7 @@ const TAB_LABEL: Record<Tab, string> = {
 }
 const TAB_ICON: Record<Tab, LucideIcon> = {
   clases: ClipboardCheck,
+  tablero: Megaphone,
   seguimiento: Activity,
   personas: Users,
   grupos: School,
@@ -205,6 +223,9 @@ function AcademicManagement() {
       <div className="academic__body">
         {tab === 'clases' && (
           <ClassesTab token={token} notify={notify} onChange={loadNotifications} userId={user?.id ?? ''} companyId={user?.companyId ?? ''} />
+        )}
+        {tab === 'tablero' && (
+          <BoardTab token={token} role={user?.role ?? ''} groups={groups} notify={notify} />
         )}
         {tab === 'seguimiento' && (
           <SeguimientoTab token={token} role={user?.role ?? ''} groups={groups} notify={notify} />

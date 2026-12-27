@@ -19,6 +19,14 @@ function inFrame(): boolean {
   try { return window.self !== window.top } catch { return true } // acceso bloqueado = está en un iframe de otro origen
 }
 
+/** El iframe lo abrió Klock (por si la marca no llegó en la URL). */
+function openedByKlock(): boolean {
+  try {
+    const ref = document.referrer ? new URL(document.referrer).origin : ''
+    return /^https:\/\/asignacion-register(-[a-z0-9-]+)?\.vercel\.app$/.test(ref)
+  } catch { return false }
+}
+
 function init() {
   if (_initialized) return
   _initialized = true
@@ -41,6 +49,11 @@ function init() {
   _companyName = params.get('companyName') ?? ''
   _embed = params.get('embed') === '1' || Boolean(_companyId)
 
+  // Klock abre Horarios con `?embed=1` (sin companyId). Antes esa marca NO se
+  // guardaba: al recargar o cambiar de ruta dentro del iframe se perdía y
+  // aparecía la pantalla de documento y PIN dentro de Klock.
+  if (_embed) { try { sessionStorage.setItem('ommex_academia_embed', '1') } catch { /* sin storage */ } }
+
   if (_companyId) {
     sessionStorage.setItem('ommex_academia_embed_companyId', _companyId)
     sessionStorage.setItem('ommex_academia_embed_user', _user)
@@ -52,7 +65,7 @@ function init() {
     _user = sessionStorage.getItem('ommex_academia_embed_user') ?? ''
     _role = sessionStorage.getItem('ommex_academia_embed_role') ?? ''
     _companyName = sessionStorage.getItem('ommex_academia_embed_companyName') ?? ''
-    _embed = sessionStorage.getItem('ommex_academia_embed') === '1'
+    _embed = _embed || sessionStorage.getItem('ommex_academia_embed') === '1' || openedByKlock()
   }
 }
 
