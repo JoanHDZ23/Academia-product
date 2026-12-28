@@ -10,6 +10,7 @@
  * Reutilizable para: registro inicial de rostro y verificación de entrada.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { assessFace, type FaceBox } from '../lib/face-quality'
 
 interface FaceScanProps {
   /** Se llama con el dataURL JPEG cuando se captura la selfie. */
@@ -40,11 +41,13 @@ export function FaceScan({
   const streamRef = useRef<MediaStream | null>(null)
   const [state, setState] = useState<ScanState>('loading')
   const [error, setError] = useState<string | null>(null)
+  // Indicación en vivo (acércate, más luz, quédate quieto…).
+  const [hint, setHint] = useState('Centra tu rostro en el círculo')
   // Contador de frames consecutivos con rostro bien posicionado (para estabilidad)
   const stableFramesRef = useRef(0)
   const capturedRef = useRef(false)
 
-  /** Captura el frame actual del video a dataURL. */
+  /** Toma la foto actual y dos más seguidas (se promedian al reconocer el rostro). */
   const capture = useCallback(() => {
     const video = videoRef.current
     if (!video || capturedRef.current) return
@@ -55,13 +58,32 @@ export function FaceScan({
     canvas.height = video.videoHeight || 480
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
-    // Detener cámara antes de entregar
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    onCapture(dataUrl)
+    const snap = () => { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); return canvas.toDataURL('image/jpeg', 0.9) }
+    const first = snap()
+    const extra: string[] = []
+    const finish = () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+      void import('../lib/face-scan').then(({ rememberCaptureFrames }) => rememberCaptureFrames(first, extra)).finally(() => onCapture(first))
+    }
+    // Dos fotos más con 150 ms de diferencia (la cámara sigue encendida).
+    setTimeout(() => { extra.push(snap()); setTimeout(() => { extra.push(snap()); finish() }, 150) }, 150)
   }, [onCapture])
+
+  /** Brillo medio (0–255) de la zona del rostro, en una muestra pequeña. */
+  const brightnessOf = (video: HTMLVideoElement, box: FaceBox): number | null => {
+    try {
+      const c = document.createElement('canvas')
+      c.width = 32; c.height = 32
+      const cx = c.getContext('2d', { willReadFrequently: true })
+      if (!cx) return null
+      cx.drawImage(video, box.x, box.y, box.width, box.height, 0, 0, 32, 32)
+      const d = cx.getImageData(0, 0, 32, 32).data
+      let sum = 0
+      for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
+      return sum / (d.length / 4)
+    } catch { return null }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -91,48 +113,41 @@ export function FaceScan({
         const faceapi = await import('face-api.js')
         setState('searching')
 
+        let previous: FaceBox | null = null
+        let misses = 0
         const detect = async () => {
           if (cancelled || capturedRef.current) return
           const video = videoRef.current
           if (!video || video.readyState < 2) {
-            animFrame = requestAnimationFrame(() => void detect())
+            animFrame = window.setTimeout(() => void detect(), 150)
             return
           }
-          const det = await faceapi.detectSingleFace(
-            video,
-            new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.5 }),
-          )
+          // Primero el detector normal; si falla varias veces seguidas, uno más tolerante (poca luz).
+          const options = misses < 4
+            ? new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.45 })
+            : new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 })
+          const dets = await faceapi.detectAllFaces(video, options)
           if (cancelled || capturedRef.current) return
-
-          if (det) {
-            // Verifica que el rostro esté razonablemente centrado y grande
-            const box = det.box
-            const vw = video.videoWidth || 1
-            const vh = video.videoHeight || 1
-            const cx = box.x + box.width / 2
-            const cy = box.y + box.height / 2
-            const centeredX = Math.abs(cx - vw / 2) < vw * 0.22
-            const centeredY = Math.abs(cy - vh / 2) < vh * 0.25
-            const bigEnough = box.width > vw * 0.28
-            const wellPositioned = centeredX && centeredY && bigEnough
-
-            if (wellPositioned) {
-              stableFramesRef.current += 1
-              setState('detected')
-              // Captura automática tras ~8 frames estables (≈0.7s)
-              if (autoCapture && stableFramesRef.current >= 8) {
-                capture()
-                return
-              }
-            } else {
-              stableFramesRef.current = 0
-              setState('searching')
-            }
+          const boxes = dets.map((d) => ({ x: d.box.x, y: d.box.y, width: d.box.width, height: d.box.height }))
+          misses = boxes.length ? 0 : misses + 1
+          const main = boxes.reduce<FaceBox | null>((a, b) => (!a || b.width * b.height > a.width * a.height ? b : a), null)
+          const a = assessFace({
+            boxes, videoWidth: video.videoWidth, videoHeight: video.videoHeight,
+            brightness: main ? brightnessOf(video, main) : null, previous,
+          })
+          previous = a.box
+          setHint(a.hint)
+          if (a.ok) {
+            stableFramesRef.current += 1
+            setState('detected')
+            // Captura automática tras ~5 lecturas buenas seguidas (≈0,6 s quieto).
+            if (autoCapture && stableFramesRef.current >= 5) { capture(); return }
           } else {
             stableFramesRef.current = 0
             setState('searching')
           }
-          animFrame = requestAnimationFrame(() => void detect())
+          // Cada ~120 ms: suficiente para seguir el rostro sin calentar el celular.
+          animFrame = window.setTimeout(() => void detect(), 120)
         }
         void detect()
       } catch {
@@ -143,7 +158,7 @@ export function FaceScan({
 
     return () => {
       cancelled = true
-      cancelAnimationFrame(animFrame)
+      clearTimeout(animFrame)
       streamRef.current?.getTracks().forEach((t) => t.stop())
       streamRef.current = null
     }
@@ -153,8 +168,8 @@ export function FaceScan({
   const statusText =
     error ? error
     : state === 'loading'   ? 'Iniciando cámara…'
-    : state === 'searching' ? 'Centra tu rostro en el círculo'
-    : state === 'detected'  ? (autoCapture ? 'No te muevas, la foto se tomará automáticamente' : 'Rostro detectado')
+    : state === 'searching' ? hint
+    : state === 'detected'  ? (autoCapture ? hint : 'Rostro detectado')
     : 'Capturando…'
 
   return (
