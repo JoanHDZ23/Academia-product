@@ -36,7 +36,25 @@ export async function loadFaceModels(): Promise<boolean> {
 }
 
 /**
+ * Detectores del más exigente al más tolerante: si no encuentra el rostro con
+ * uno (poca luz, cara pequeña, cámara de baja calidad) prueba con el siguiente.
+ */
+const DETECTOR_STEPS = [
+  { inputSize: 416, scoreThreshold: 0.5 },
+  { inputSize: 512, scoreThreshold: 0.35 },
+  { inputSize: 608, scoreThreshold: 0.25 },
+] as const
+
+/** Fotos extra tomadas junto a la última captura (FaceScan): se promedian con ella. */
+const captureFrames = new Map<string, string[]>()
+export function rememberCaptureFrames(mainDataUrl: string, frames: string[]): void {
+  captureFrames.clear()
+  captureFrames.set(mainDataUrl, frames)
+}
+
+/**
  * Extract a face descriptor (128-point metric) from a video or image element.
+ * Usa el rostro más grande y reintenta con detectores más tolerantes.
  * Returns null if no face is detected or if models failed to load.
  */
 export async function extractFaceDescriptor(
@@ -45,14 +63,16 @@ export async function extractFaceDescriptor(
   try {
     const loaded = await loadFaceModels()
     if (!loaded || !faceapi) return null
-
-    const detection = await faceapi
-      .detectSingleFace(input, new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.5 }))
-      .withFaceLandmarks()
-      .withFaceDescriptor()
-
-    if (!detection) return null
-    return detection.descriptor
+    for (const step of DETECTOR_STEPS) {
+      const all = await faceapi
+        .detectAllFaces(input, new faceapi.TinyFaceDetectorOptions(step))
+        .withFaceLandmarks()
+        .withFaceDescriptors()
+      if (!all.length) continue
+      const best = all.reduce((a, b) => (b.detection.box.area > a.detection.box.area ? b : a))
+      return best.descriptor
+    }
+    return null
   } catch (err) {
     console.warn('[face-scan] Error extrayendo descriptor:', err)
     return null
@@ -60,15 +80,23 @@ export async function extractFaceDescriptor(
 }
 
 /**
- * Extract face descriptor from a base64 image string.
+ * Extract face descriptor from a base64 image string. Si FaceScan tomó varias
+ * fotos seguidas, se promedian los descriptores de todas (más estable y con
+ * menos rechazos por una sola foto movida o con mala luz).
  */
 export async function extractFaceDescriptorFromBase64(base64DataUrl: string): Promise<Float32Array | null> {
   try {
     const loaded = await loadFaceModels()
     if (!loaded || !faceapi) return null
-
-    const img = await faceapi.fetchImage(base64DataUrl)
-    return extractFaceDescriptor(img as unknown as HTMLImageElement)
+    const urls = [base64DataUrl, ...(captureFrames.get(base64DataUrl) ?? [])]
+    const found: Float32Array[] = []
+    for (const url of urls) {
+      const img = await faceapi.fetchImage(url)
+      const d = await extractFaceDescriptor(img as unknown as HTMLImageElement)
+      if (d) found.push(d)
+    }
+    const { averageDescriptors } = await import('./face-quality')
+    return averageDescriptors(found)
   } catch (err) {
     console.warn('[face-scan] Error con imagen base64:', err)
     return null
